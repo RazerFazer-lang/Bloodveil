@@ -104,7 +104,7 @@
                             </StackPanel>
                             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#51262D"
                                     CornerRadius="8" Padding="9,5">
-                                <TextBlock x:Name="VersionLabel" Text="v0.2.0" FontSize="11" Foreground="#F3DADD" />
+                                <TextBlock x:Name="VersionLabel" Text="v0.2.1" FontSize="11" Foreground="#F3DADD" />
                             </Border>
                         </Grid>
                         <Border Height="1" Background="#42303A" Margin="0,0,0,16" />

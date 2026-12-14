@@ -9,16 +9,9 @@ const SFX_FILES := {
 	"fire": "res://assets/audio/sourced/magic/fireball.ogg",
 	"lightning": "res://assets/audio/sourced/magic/lightning.ogg",
 	"plague": "res://assets/audio/sourced/magic/poison.ogg",
-	"hit_flesh": [
-		"res://assets/audio/sourced/punch.wav",
-		"res://assets/audio/sourced/armor-hit.wav",
-	],
-	"hit_crit": [
-		"res://assets/audio/sourced/sword-clash.wav",
-		"res://assets/audio/sourced/parry.wav",
-		"res://assets/audio/sourced/hammer-smash.wav",
-	],
-	"blood_splat": "res://assets/audio/sourced/magic/potion.ogg",
+	"hit_flesh": "res://assets/audio/sourced/punch.wav",
+	"hit_crit": "res://assets/audio/sourced/hammer-smash.wav",
+	"blood_splat": "res://assets/audio/sourced/body-fall.wav",
 	"blood_explosion": "res://assets/audio/sourced/hammer-smash.wav",
 	"shatter": "res://assets/audio/sourced/magic/ice.ogg",
 	"dash": "res://assets/audio/sourced/magic/teleport.ogg",
@@ -77,7 +70,13 @@ const AMBIENCE_SCENES := {
 	},
 }
 
-const EXCLUSIVE_SFX := ["lightning", "announcer", "chest_open"]
+const EXCLUSIVE_SFX := ["lightning", "announcer", "chest_open", "blood_explosion"]
+const SFX_RATE_LIMIT_MS := {
+	"hit_flesh": 55,
+	"hit_crit": 110,
+	"blood_splat": 85,
+	"blood_explosion": 240,
+}
 
 var _players: Array[AudioStreamPlayer] = []
 var _idx := 0
@@ -91,6 +90,7 @@ var _ambience_players: Array[AudioStreamPlayer] = []
 var _music_active_idx := -1
 var _ambience_active_start := -1
 var _active_sfx_by_key: Dictionary = {}
+var _last_sfx_msec: Dictionary = {}
 var _music_tween: Tween
 var _ambience_tween: Tween
 var _music_mode: String = "none"
@@ -333,12 +333,12 @@ func play_weapon(wid: String) -> void:
 
 func play_hit(is_crit: bool = false) -> void:
 	if is_crit:
-		_play_key("hit_crit", randf_range(0.92, 1.12), -5.5)
+		_play_key("hit_crit", randf_range(0.97, 1.03), -8.0)
 	else:
-		_play_key("hit_flesh", randf_range(0.88, 1.18), -10.5)
+		_play_key("hit_flesh", randf_range(0.98, 1.025), -12.0)
 
 func play_blood_splat() -> void:
-	_play_key("blood_splat", randf_range(0.86, 1.18), -9.0)
+	_play_key("blood_splat", randf_range(0.97, 1.03), -12.0)
 
 func play_blood_explosion() -> void:
 	_play_key("blood_explosion", randf_range(0.88, 1.06), -4.5)
@@ -385,6 +385,11 @@ func play_ui_click() -> void:
 	_play_key("ui_click", randf_range(0.95, 1.05), -8.0)
 
 func _play_key(key: String, pitch: float, vol_db: float) -> void:
+	var now_msec := Time.get_ticks_msec()
+	var rate_limit := int(SFX_RATE_LIMIT_MS.get(key, 0))
+	if rate_limit > 0 and now_msec - int(_last_sfx_msec.get(key, -rate_limit)) < rate_limit:
+		return
+	_last_sfx_msec[key] = now_msec
 	var entry: Variant = _sfx_cache.get(key, null)
 	var stream: AudioStream = null
 	if entry is Array:
