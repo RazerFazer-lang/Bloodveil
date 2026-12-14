@@ -1,6 +1,6 @@
 # Bloodveil
 
-Bloodveil is a dark-fantasy survivor game with four-player LAN co-op. The Windows launcher and release pipeline live in [`launcher`](launcher/README.md).
+Bloodveil is a dark-fantasy survivor game with four-player LAN co-op, a persistent hero roster, class-specific equipment, boss loot, and five handcrafted Blender-rendered worlds. The Windows launcher and GitHub update pipeline live in [`launcher`](launcher/README.md).
 
 ## Start the project
 

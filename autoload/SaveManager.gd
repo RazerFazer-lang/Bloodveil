@@ -34,6 +34,8 @@ func _default_data() -> Dictionary:
 		"unlocked_skins": ["default"],
 		"unlocked_biomes": ["verdant_forest"],
 		"unlocked_weapons": STARTER_WEAPONS.duplicate(),
+		"hero_inventories": {},
+		"last_run_loot": [],
 		"discovered_evolutions": [],
 		"meta_upgrades": {},
 		"achievements": {},
@@ -75,11 +77,18 @@ func load_slot(slot: int) -> void:
 		data.unlocked_biomes.push_front("verdant_forest")
 	if data.unlocked_weapons.is_empty():
 		data.unlocked_weapons = STARTER_WEAPONS.duplicate()
+	if not data.get("hero_inventories", {}) is Dictionary:
+		data["hero_inventories"] = {}
+	if not data.get("last_run_loot", []) is Array:
+		data["last_run_loot"] = []
+	if not data.get("unlocked_characters", []) is Array:
+		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
 	for character_id in data.unlocked_characters:
 		var signature_weapon := str(CharacterData.get_char(str(character_id)).get("start_weapon", ""))
 		if not signature_weapon.is_empty() and not data.unlocked_weapons.has(signature_weapon):
 			data.unlocked_weapons.append(signature_weapon)
 	unlock_available_biomes()
+	unlock_available_characters()
 	Localization.set_language(str(data.settings.get("language", "de")))
 
 func save_current() -> void:
@@ -149,11 +158,12 @@ func add_profile_xp(amount: int) -> void:
 	var before := get_profile_level()
 	data.profile_xp = int(data.get("profile_xp", 0)) + amount
 	var unlocked_new_world := unlock_available_biomes()
+	var unlocked_new_character := unlock_available_characters()
 	var after := get_profile_level()
 	if after > before:
 		GameEvents.profile_level_up.emit(after)
 		save_current()
-	elif unlocked_new_world:
+	elif unlocked_new_world or unlocked_new_character:
 		save_current()
 	else:
 		_profile_save_ticks += amount
@@ -195,6 +205,22 @@ func unlock_available_biomes() -> bool:
 		GameEvents.biome_unlocked.emit()
 	return changed
 
+func unlock_available_characters() -> bool:
+	if not data.get("unlocked_characters", []) is Array:
+		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
+	var changed := false
+	var level := get_profile_level()
+	for character_id in CharacterData.CHARACTERS.keys():
+		if level < CharacterData.get_unlock_level(str(character_id)) or data.unlocked_characters.has(character_id):
+			continue
+		data.unlocked_characters.append(character_id)
+		var signature_weapon := str(CharacterData.get_char(str(character_id)).get("start_weapon", ""))
+		if not signature_weapon.is_empty() and not data.unlocked_weapons.has(signature_weapon):
+			data.unlocked_weapons.append(signature_weapon)
+		changed = true
+		GameEvents.character_unlocked.emit(str(character_id))
+	return changed
+
 func is_weapon_unlocked(weapon_id: String) -> bool:
 	return data.get("unlocked_weapons", STARTER_WEAPONS).has(weapon_id)
 
@@ -208,6 +234,76 @@ func unlock_weapon(weapon_id: String) -> bool:
 	data.unlocked_weapons.append(weapon_id)
 	GameEvents.wallet_updated.emit()
 	save_current()
+	return true
+
+func begin_run_loot() -> void:
+	data["last_run_loot"] = []
+
+func add_equipment(item: Dictionary, hero_id: String = "") -> bool:
+	if item.is_empty() or not EquipmentData.ITEMS.has(str(item.get("id", ""))):
+		return false
+	var target_hero := hero_id if not hero_id.is_empty() else str(data.get("selected_character", "vampire_hunter"))
+	var item_copy := item.duplicate(true)
+	if not item_copy.has("instance_id"):
+		item_copy["instance_id"] = "%s-%d-%d" % [str(item_copy.id), Time.get_ticks_msec(), randi_range(1000, 999999)]
+	var inventory := get_hero_inventory(target_hero)
+	inventory.items.append(item_copy)
+	var run_loot: Array = data.get("last_run_loot", [])
+	run_loot.append(item_copy.duplicate(true))
+	data["last_run_loot"] = run_loot
+	GameEvents.equipment_looted.emit(item_copy, target_hero)
+	save_current()
+	return true
+
+func get_hero_inventory(hero_id: String) -> Dictionary:
+	var inventories: Dictionary = data.get("hero_inventories", {})
+	var inventory: Dictionary = inventories.get(hero_id, {})
+	if inventory.is_empty():
+		inventory = {"items": [], "equipped": {}}
+		inventories[hero_id] = inventory
+		data["hero_inventories"] = inventories
+	if not inventory.get("items", []) is Array:
+		inventory["items"] = []
+	if not inventory.get("equipped", {}) is Dictionary:
+		inventory["equipped"] = {}
+	return inventory
+
+func get_equipped_items(hero_id: String) -> Dictionary:
+	var inventory := get_hero_inventory(hero_id)
+	return inventory.equipped.duplicate(true)
+
+func equip_inventory_item(hero_id: String, item_index: int) -> bool:
+	var inventory := get_hero_inventory(hero_id)
+	var items: Array = inventory.items
+	if item_index < 0 or item_index >= items.size():
+		return false
+	var item: Dictionary = items[item_index]
+	var slot := str(item.get("slot", ""))
+	if not EquipmentData.SLOT_NAMES.has(slot):
+		return false
+	var equipped: Dictionary = inventory.equipped
+	if equipped.has(slot):
+		items.append(equipped[slot])
+	items.remove_at(item_index)
+	equipped[slot] = item
+	inventory["items"] = items
+	inventory["equipped"] = equipped
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+func unequip_inventory_slot(hero_id: String, slot: String) -> bool:
+	var inventory := get_hero_inventory(hero_id)
+	var equipped: Dictionary = inventory.equipped
+	if not equipped.has(slot):
+		return false
+	var items: Array = inventory.items
+	items.append(equipped[slot])
+	equipped.erase(slot)
+	inventory["items"] = items
+	inventory["equipped"] = equipped
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
 	return true
 
 func _merge_dict(target: Dictionary, src: Dictionary) -> void:

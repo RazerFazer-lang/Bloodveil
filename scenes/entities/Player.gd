@@ -69,6 +69,7 @@ var stats_kills: int = 0
 var stats_revives: int = 0
 
 var sprite: Sprite2D
+var _signature_weapon_sprite: Sprite2D
 var light: PointLight2D
 var _name_lbl: Label
 var _hp_mini_bg: ColorRect
@@ -80,6 +81,9 @@ var _flash_timer: float = 0.0
 var _sync_timer: float = 0.0
 var _heal_tick: float = 0.0
 var _main: Node
+var _gear_equipment: Dictionary = {}
+var _gear_aura_sprites: Array[Sprite2D] = []
+var _gear_aura_specs: Array[Dictionary] = []
 
 func _ready() -> void:
 	var col := CollisionShape2D.new()
@@ -115,6 +119,14 @@ func _ready() -> void:
 	mat.set_shader_parameter("flash_amount", 0.0)
 	sprite.material = mat
 	add_child(sprite)
+	_signature_weapon_sprite = Sprite2D.new()
+	_signature_weapon_sprite.name = "SignatureWeapon"
+	_signature_weapon_sprite.texture = SpriteFactory.tex_moon_bow
+	_signature_weapon_sprite.position = Vector2(22, 7)
+	_signature_weapon_sprite.scale = Vector2(0.14, 0.14)
+	_signature_weapon_sprite.z_index = 9
+	_signature_weapon_sprite.visible = false
+	add_child(_signature_weapon_sprite)
 
 	light = PointLight2D.new()
 	light.texture = SpriteFactory.tex_light_radial
@@ -152,8 +164,12 @@ func setup(main_ref: Node, p_peer_id: int = 1, p_is_local: bool = true, p_info: 
 	player_name = str(p_info.get("name", SaveManager.data.player_name))
 	char_id = str(p_info.get("character", SaveManager.data.selected_character))
 	skin_id = str(p_info.get("skin", SaveManager.data.selected_skin))
+	_signature_weapon_sprite.visible = char_id == "woodland_archer"
+	var equipment_info: Variant = p_info.get("equipment", null)
+	_gear_equipment = equipment_info.duplicate(true) if equipment_info is Dictionary else SaveManager.get_equipped_items(char_id)
 
 	_apply_character_and_meta()
+	_apply_gear_aura()
 	_name_lbl.text = player_name
 	_name_lbl.visible = NetworkManager.is_multiplayer_active
 	_hp_mini_bg.visible = NetworkManager.is_multiplayer_active
@@ -181,6 +197,26 @@ func _apply_character_and_meta() -> void:
 	area_mult = float(cdef.get("area", 1.0))
 	lifesteal = float(cdef.get("lifesteal", 0.02))
 	team_heal_per_sec = float(cdef.get("team_heal", 0.0))
+	for item in _gear_equipment.values():
+		var bonuses: Dictionary = item.get("bonuses", {})
+		max_hp += float(bonuses.get("max_hp", 0.0))
+		armor += float(bonuses.get("armor", 0.0))
+		move_speed *= 1.0 + float(bonuses.get("move_speed_pct", 0.0))
+		pickup_radius += float(bonuses.get("pickup_radius", 0.0))
+		luck += float(bonuses.get("luck", 0.0))
+		cooldown_mult = maxf(0.32, cooldown_mult - float(bonuses.get("cooldown_reduction", 0.0)))
+		area_mult += float(bonuses.get("area_mult", 0.0))
+		lifesteal += float(bonuses.get("lifesteal", 0.0))
+		extra_projectiles += int(bonuses.get("extra_projectiles", 0))
+		var item_aura: Variant = item.get("aura_color", null)
+		var item_aura_style := str(item.get("aura_style", ""))
+		var item_aura_color := Color.TRANSPARENT
+		if item_aura is Color:
+			item_aura_color = item_aura
+		elif item_aura is Array and item_aura.size() >= 3:
+			item_aura_color = Color(float(item_aura[0]), float(item_aura[1]), float(item_aura[2]), float(item_aura[3]) if item_aura.size() > 3 else 1.0)
+		if not item_aura_style.is_empty() or item_aura_color.a > 0.0:
+			_gear_aura_specs.append({"style": item_aura_style, "color": item_aura_color})
 	rerolls = 3 + SaveManager.get_meta_level("meta_reroll")
 	bans = 2 + SaveManager.get_meta_level("meta_reroll")
 
@@ -199,7 +235,29 @@ func _apply_character_and_meta() -> void:
 	hp = max_hp
 	sprite.modulate = CharacterData.get_skin_tint(skin_id) * Color(cdef.get("color", Color.WHITE)).lerp(Color.WHITE, 0.55)
 
+func _apply_gear_aura() -> void:
+	for i in range(_gear_aura_specs.size()):
+		var aura_spec: Dictionary = _gear_aura_specs[i]
+		var color: Color = aura_spec.get("color", Color.WHITE)
+		var aura := Sprite2D.new()
+		aura.texture = SpriteFactory.get_gear_aura(str(aura_spec.get("style", ""))) if not str(aura_spec.get("style", "")).is_empty() else null
+		if not aura.texture:
+			aura.texture = SpriteFactory.tex_light_radial
+			aura.modulate = Color(color.r, color.g, color.b, 0.26)
+			aura.scale = Vector2(0.52, 0.52)
+		else:
+			aura.modulate = Color(1.0, 1.0, 1.0, 0.68)
+			aura.scale = Vector2(0.42 + i * 0.055, 0.42 + i * 0.055)
+		aura.z_index = 3 + i
+		add_child(aura)
+		_gear_aura_sprites.append(aura)
+
 func _physics_process(delta: float) -> void:
+	_signature_weapon_sprite.flip_h = facing_dir.x < 0.0
+	for i in range(_gear_aura_sprites.size()):
+		var aura: Sprite2D = _gear_aura_sprites[i]
+		if is_instance_valid(aura):
+			aura.rotation += delta * (0.18 if i % 2 == 0 else -0.13)
 	_update_visual_bars()
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta * 6.0)
@@ -387,7 +445,7 @@ func _fire_weapon(w: Dictionary, combo_dmg: float) -> void:
 				var ang_off := (TAU / float(maxi(1, cnt))) * i if bool(w.evolved) else (PI * float(i % 2))
 				var dir := aim.rotated(ang_off)
 				_main.spawn_projectile("slash", global_position + dir * (48.0 * total_area), dir, total_dmg, total_area, 999, bleed, c_chance, elem, peer_id)
-		"blood_daggers", "frost_crossbow", "plague_flask", "bone_minions":
+		"blood_daggers", "frost_crossbow", "moonbow", "plague_flask", "bone_minions":
 			var spread := 0.15
 			var start_ang := -spread * float(cnt - 1) * 0.5
 			var pierce := int(w.get("pierce", 1)) + (3 if bool(w.evolved) else 0)
@@ -611,3 +669,7 @@ func apply_upgrade(choice: Dictionary) -> void:
 				max_hp += 25.0 * mult
 				hp = minf(max_hp, hp + 30.0 * mult)
 				luck += 0.12 * mult
+			"thorn_quiver":
+				if weapons.has("moonbow"):
+					weapons.moonbow.damage = float(weapons.moonbow.damage) * (1.0 + 0.15 * mult)
+					weapons.moonbow.pierce = int(weapons.moonbow.pierce) + 1

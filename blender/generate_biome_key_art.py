@@ -184,6 +184,53 @@ def polygon(name, vertices, material):
     return obj
 
 
+def volume_box(name, location, size, color, density):
+    """Large, soft atmospheric layer used to give each scene depth."""
+    material = bpy.data.materials.new(name + " · volume")
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    nodes.clear()
+    volume = nodes.new("ShaderNodeVolumePrincipled")
+    volume.inputs["Color"].default_value = (*color, 1.0)
+    volume.inputs["Density"].default_value = density
+    volume.inputs["Anisotropy"].default_value = 0.38
+    output = nodes.new("ShaderNodeOutputMaterial")
+    material.node_tree.links.new(volume.outputs["Volume"], output.inputs["Volume"])
+    fog = cube(name, location, size, material, bevel=0.0)
+    fog.display_type = "WIRE"
+    return fog
+
+
+def pointed_arch(name, x, y, z, width, height, radius, material):
+    """Stone Gothic arch made from tapered ribs instead of a flat line."""
+    shoulder = z + height * 0.64
+    peak = z + height
+    points = [
+        (x - width * 0.5, y, z),
+        (x - width * 0.5, y, shoulder),
+        (x - width * 0.42, y, shoulder + height * 0.12),
+        (x - width * 0.27, y, shoulder + height * 0.27),
+        (x, y, peak),
+        (x + width * 0.27, y, shoulder + height * 0.27),
+        (x + width * 0.42, y, shoulder + height * 0.12),
+        (x + width * 0.5, y, shoulder),
+        (x + width * 0.5, y, z),
+    ]
+    for i in range(len(points) - 1):
+        beam(name, points[i], points[i + 1], radius * (1.0 - 0.16 * abs(i - 3.5) / 3.5), material, 10, tip=radius * 0.76)
+
+
+def skull(name, location, scale, bone, shadow):
+    """Compact skull prop with recessed eye sockets and a jaw."""
+    x, y, z = location
+    smooth_sphere(name + " cranium", (x, y, z + scale * 0.35), (scale * 0.72, scale * 0.62, scale * 0.72), bone, 20, 12)
+    ico(name + " jaw", (x, y - scale * 0.2, z - scale * 0.12), (scale * 0.54, scale * 0.47, scale * 0.28), bone, 2)
+    for side in (-1, 1):
+        ico(name + " eye socket", (x + side * scale * 0.27, y - scale * 0.52, z + scale * 0.38), (scale * 0.19, scale * 0.08, scale * 0.21), shadow, 2)
+    beam(name + " nasal cavity", (x, y - scale * 0.58, z + scale * 0.22), (x, y - scale * 0.6, z - scale * 0.01), scale * 0.07, shadow, 6, tip=0)
+    return x, y, z
+
+
 def area_light(name, location, target, color, power, size):
     data = bpy.data.lights.new(name, "AREA")
     data.energy = power
@@ -280,32 +327,78 @@ def setup(scene_name, background_color, target, file_name):
 
 def graveyard():
     scene = setup("Cursed Graveyard", (0.012, 0.018, 0.04), (0.0, 0.0, 1.25), "graveyard.png")
+    scene.camera.location = (10.5, -24.0, 9.0)
+    scene.camera.rotation_euler = (Vector((0.0, 0.15, 1.35)) - scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera.data.lens = 37
+    bpy.data.objects["Warm low bounce"].data.energy = 170
     ground = mat("Wet grave soil", (0.04, 0.045, 0.065), 0.48, 0.12, noise_scale=12, bump_strength=0.28)
     stone = mat("Rain-worn grave marble", (0.17, 0.19, 0.24), 0.84, 0.12, noise_scale=7, bump_strength=0.24)
     black = mat("Ancient iron", (0.025, 0.028, 0.043), 0.29, 0.7, noise_scale=4)
     moon = mat("Cold moon", (0.48, 0.57, 0.78), 0.25, 0.0, (0.2, 0.34, 0.75), 0.8)
     wisp = mat("Spirit fire", (0.09, 0.37, 0.9), 0.18, 0.0, (0.06, 0.38, 1.0), 2.1, bump_strength=0.05)
+    crypt_door = mat("Mausoleum darkness", (0.006, 0.008, 0.018), 0.32, 0.12)
+    blood_rune = mat("Mausoleum ward", (0.36, 0.012, 0.035), 0.18, 0.0, (0.9, 0.025, 0.07), 2.4, bump_strength=0.01)
+    soil_moss = mat("Graveyard lichen", (0.045, 0.095, 0.074), 0.94, 0.0, noise_scale=14, bump_strength=0.12)
     cube("Uneven cemetery earth", (0, 0, -0.28), (24, 22, 0.6), ground, 0.1)
-    ico("Full moon", (-3.5, 5.9, 6.4), (1.55, 0.12, 1.55), moon, 3)
+    ico("Full moon", (4.4, 6.4, 6.0), (1.7, 0.12, 1.7), moon, 4)
     # Twisted ash tree with continuous tapering limbs.
     beam("Ash trunk", (-2.2, 1.4, 0.0), (-1.9, 1.55, 4.3), 0.48, stone, tip=0.12)
     for start, end, radius in [((-2.0, 1.5, 2.4), (-3.7, 1.3, 3.4), 0.23), ((-3.7, 1.3, 3.4), (-4.2, 1.2, 4.7), 0.13), ((-2.0, 1.5, 3.0), (-0.4, 1.6, 4.1), 0.2), ((-0.4, 1.6, 4.1), (0.0, 1.7, 5.2), 0.1), ((-2.1, 1.5, 3.5), (-2.8, 1.7, 4.9), 0.17), ((-2.8, 1.7, 4.9), (-3.0, 1.8, 5.4), 0.07)]:
         beam("Bare twisted limb", start, end, radius, stone, tip=0.025)
+    # Two distant dead trees frame the crypt without blocking its portal.
+    for tree_i, (tx, ty, height, lean) in enumerate([(-7.4, 3.1, 6.2, -0.5), (7.2, 4.0, 5.4, 0.35)]):
+        beam("Distant dead oak trunk", (tx, ty, 0.0), (tx + lean, ty + 0.2, height), 0.38, stone, 12, tip=0.1)
+        for branch_i, (side, z_factor) in enumerate([(-1, 0.52), (1, 0.62), (-1, 0.77), (1, 0.86)]):
+            start = (tx + lean * z_factor, ty + 0.2, height * z_factor)
+            end = (tx + lean * z_factor + side * (0.9 + branch_i * 0.08), ty + 0.28, height * (z_factor + 0.2))
+            beam("Dead oak claw branch", start, end, 0.16 - branch_i * 0.015, stone, 9, tip=0.012)
+    # A true focal point makes this read as a place, not a row of test props.
+    cube("Crypt stair · lower", (0.0, 2.45, 0.18), (5.0, 1.2, 0.32), stone, 0.1)
+    cube("Crypt stair · upper", (0.0, 2.68, 0.42), (4.15, 0.82, 0.32), stone, 0.08)
+    cube("Mausoleum left pier", (-1.63, 3.35, 1.8), (0.62, 1.1, 3.0), stone, 0.12)
+    cube("Mausoleum right pier", (1.63, 3.35, 1.8), (0.62, 1.1, 3.0), stone, 0.12)
+    cube("Mausoleum cornice", (0.0, 3.35, 3.22), (4.15, 1.35, 0.36), stone, 0.1)
+    polygon("Mausoleum sealed portal", [(-1.28, 2.77, 0.55), (-1.28, 2.77, 2.5), (-0.9, 2.77, 3.0), (0.0, 2.77, 3.4), (0.9, 2.77, 3.0), (1.28, 2.77, 2.5), (1.28, 2.77, 0.55)], crypt_door)
+    pointed_arch("Mausoleum carved arch", 0.0, 2.69, 0.48, 3.1, 2.75, 0.13, black)
     # Three rows of worn markers build depth and perspective.
     for i, (x, y, h) in enumerate([(-5.3, -1.0, 1.1), (-3.8, -2.0, 1.45), (-1.4, -2.6, 1.2), (1.0, -1.8, 1.65), (3.3, -2.2, 1.0), (5.2, -0.4, 1.35), (-4.3, 2.4, 1.4), (2.0, 2.3, 1.0), (4.2, 3.4, 1.5)]):
         width = 0.6 if i % 2 else 0.74
         cube("Carved gravestone", (x, y, h * 0.5), (width, 0.3, h), stone, 0.08)
         cube("Grave crossbar", (x, y - 0.18, h * 0.68), (width + 0.32, 0.1, 0.15), stone, 0.05)
+        if i % 2 == 0:
+            line("Weathered epitaph", [(x - 0.12, y - 0.165, h * 0.3), (x, y - 0.17, h * 0.46), (x + 0.12, y - 0.165, h * 0.3)], 0.018, black)
         if i % 3 == 0:
             ico("Grave votive", (x, y - 0.3, h + 0.12), (0.07, 0.06, 0.12), wisp, 2)
+    # Broken earth, lichen and a worn processional path add foreground scale.
+    path_rng = random.Random(42017)
+    for i in range(26):
+        y = -6.8 + i * 0.285
+        x = path_rng.uniform(-0.62, 0.62) * (1.0 - max(0.0, y) * 0.045)
+        stone_scale = path_rng.uniform(0.18, 0.35)
+        cobble = ico("Sunken processional cobble", (x, y, -0.005), (stone_scale * 1.45, stone_scale * 0.78, stone_scale * 0.16), stone, 2)
+        cobble.rotation_euler.z = path_rng.uniform(-0.15, 0.15)
+    for i, (x, y, s) in enumerate([(-4.6, -4.7, 0.9), (-2.9, -5.3, 0.62), (3.5, -4.8, 0.82), (5.2, -3.2, 0.7), (-5.8, 1.8, 0.8), (4.6, 2.3, 0.65)]):
+        mound = smooth_sphere("Overgrown burial mound", (x, y, 0.12), (s, s * 0.76, 0.26), soil_moss, 24, 12)
+        mound.rotation_euler.z = path_rng.uniform(-0.5, 0.5)
+    line("Blood ward on sealed door", [(0.0, 2.68, 1.0), (-0.34, 2.68, 1.8), (0.0, 2.68, 2.6), (0.34, 2.68, 1.8), (0.0, 2.68, 1.0)], 0.035, blood_rune)
     # Broken iron fence.
     for x in (-5.2, -4.4, -3.6, 3.9, 4.7, 5.5):
         beam("Fence spear", (x, 0.2, 0.0), (x, 0.2, 1.25), 0.045, black, 8, tip=0.0)
     line("Fence rail", [(-5.4, 0.2, 0.65), (-4.5, 0.2, 0.75), (-3.5, 0.2, 0.62)], 0.07, black)
     line("Fence rail", [(3.7, 0.2, 0.62), (4.6, 0.2, 0.74), (5.7, 0.2, 0.64)], 0.07, black)
+    # Broken ironwork across the far boundary anchors the cemetery horizon.
+    for x in range(-8, 9):
+        if abs(x) < 3:
+            continue
+        top = 1.15 + (0.1 if x % 2 else -0.06)
+        beam("Boundary fence pike", (x, 5.0, 0.0), (x + 0.03 * (x % 3), 5.0, top), 0.038, black, 8, tip=0.0)
+    line("Boundary fence rail", [(-8.1, 5.0, 0.62), (-5.4, 5.0, 0.72), (-3.05, 5.0, 0.6)], 0.055, black)
+    line("Boundary fence rail", [(3.05, 5.0, 0.6), (5.5, 5.0, 0.7), (8.1, 5.0, 0.58)], 0.055, black)
     for x, y, z in [(-4.4, -1.2, 0.3), (0.5, 0.5, 0.42), (3.1, 0.8, 0.24), (-0.1, -3.0, 0.2)]:
         ico("Cold grave wisp", (x, y, z), (0.08, 0.08, 0.17), wisp, 2)
     point_light("Moonlit grave", (-3.5, 4.5, 6.2), (0.34, 0.48, 1.0), 180, 2.2)
+    point_light("Red light behind the crypt ward", (0.0, 2.1, 1.8), (0.95, 0.018, 0.045), 300, 1.0)
+    volume_box("Ground-hugging cemetery fog", (0.0, -1.0, 2.4), (46.0, 42.0, 5.8), (0.16, 0.21, 0.36), 0.012)
     return scene
 
 
@@ -416,17 +509,28 @@ def forest():
 
 def cathedral():
     scene = setup("Blood Cathedral", (0.035, 0.008, 0.022), (0.0, 0.0, 1.6), "cathedral.png")
+    scene.camera.location = (9.5, -25.0, 11.0)
+    scene.camera.rotation_euler = (Vector((0.0, 0.45, 3.25)) - scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera.data.lens = 35
+    bpy.data.objects["Warm low bounce"].data.energy = 230
     stone = mat("Black cathedral basalt", (0.095, 0.08, 0.105), 0.62, 0.18, noise_scale=6, bump_strength=0.22)
     gilt = mat("Old altar gold", (0.48, 0.24, 0.075), 0.4, 0.72, noise_scale=9, bump_strength=0.1)
+    iron = mat("Ritual black iron", (0.018, 0.012, 0.025), 0.28, 0.72, noise_scale=6, bump_strength=0.1)
     red = mat("Bloodglass", (0.38, 0.012, 0.052), 0.24, 0.03, (0.86, 0.018, 0.09), 1.2)
     amber = mat("Saintglass amber", (0.35, 0.12, 0.025), 0.18, 0.02, (0.88, 0.22, 0.035), 1.0)
+    deep_blue = mat("Saintglass midnight", (0.012, 0.055, 0.2), 0.18, 0.02, (0.018, 0.12, 0.72), 0.85)
     floor = mat("Polished obsidian", (0.035, 0.025, 0.04), 0.22, 0.28, noise_scale=18, bump_strength=0.12)
+    pooled_blood = mat("Clotted altar blood", (0.16, 0.004, 0.018), 0.24, 0.28, (0.22, 0.003, 0.012), 0.32, noise_scale=6, bump_strength=0.08)
+    candle = mat("Black wax", (0.12, 0.04, 0.035), 0.46, 0.05, (1.0, 0.18, 0.025), 0.6)
+    flame = mat("Altar flame", (0.9, 0.19, 0.025), 0.2, 0.0, (1.0, 0.18, 0.015), 2.8, bump_strength=0.01)
     cube("Cathedral nave floor", (0, 0, -0.3), (22, 18, 0.55), floor, 0.1)
     # Deep ribbed arches and clustered stone columns.
     for x in (-5.0, -2.4, 2.4, 5.0):
         cylinder("Clustered nave pillar", (x, 1.8, 2.8), 0.35, 5.6, stone, 20)
         cylinder("Pillar base", (x, 1.8, 0.25), 0.57, 0.5, gilt, 20)
         cube("Pier capital", (x, 1.8, 5.45), (1.1, 0.9, 0.4), stone, 0.1)
+        for side in (-1, 1):
+            cylinder("Pillar gold reed", (x + side * 0.24, 1.39, 2.9), 0.034, 4.35, gilt, 10)
     for x in (-3.7, 0.0, 3.7):
         line("Pointed nave arch", [(x - 1.45, 1.5, 5.35), (x - 1.25, 1.5, 6.1), (x - 0.7, 1.5, 6.8), (x, 1.5, 7.18), (x + 0.7, 1.5, 6.8), (x + 1.25, 1.5, 6.1), (x + 1.45, 1.5, 5.35)], 0.14, gilt)
         for pane_i, dx in enumerate((-0.65, 0.0, 0.65)):
@@ -435,57 +539,142 @@ def cathedral():
         line("Glass traceries", [(x - 0.95, 2.05, 2.3), (x, 2.05, 5.4), (x + 0.95, 2.05, 2.3)], 0.045, gilt)
     cube("Reliquary altar", (0.0, -2.6, 0.65), (3.2, 1.25, 1.3), stone, 0.14)
     cube("Altar gilt band", (0.0, -3.26, 0.82), (3.32, 0.06, 0.1), gilt, 0.02)
+    cube("Altar mensa", (0.0, -2.55, 1.34), (3.55, 1.5, 0.24), gilt, 0.09)
     ico("Living blood chalice", (0.0, -2.45, 1.65), (0.35, 0.28, 0.46), red, 3)
-    # Thin blood pool catches the window light across the reflective stone floor.
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=1.0, depth=0.025, location=(0.0, -4.5, -0.005))
-    pool = bpy.context.object
-    pool.name = "Mirror of blood"
-    pool.scale = (2.1, 0.72, 1.0)
-    set_mat(pool, red)
+    # Rose window fragments catch alternating crimson and blue light above the nave.
+    rose_center = (0.0, 2.05, 5.55)
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.28, minor_radius=0.075, major_segments=48, minor_segments=10, location=rose_center, rotation=(math.pi / 2.0, 0.0, 0.0))
+    set_mat(bpy.context.object, gilt)
+    for i in range(12):
+        angle_a = math.tau * i / 12
+        angle_b = math.tau * (i + 1) / 12
+        points = [
+            (rose_center[0], rose_center[1], rose_center[2]),
+            (math.cos(angle_a) * 1.19, rose_center[1], rose_center[2] + math.sin(angle_a) * 1.19),
+            (math.cos(angle_b) * 1.19, rose_center[1], rose_center[2] + math.sin(angle_b) * 1.19),
+        ]
+        polygon("Rose window shard", points, (red, amber, deep_blue)[i % 3])
+    pointed_arch("Rose window frame", 0.0, 1.94, 4.15, 3.15, 2.55, 0.1, gilt)
+    # A heavy iron crown hangs above the altar; its flames paint reflections into the floor.
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.8, minor_radius=0.055, major_segments=48, minor_segments=10, location=(0.0, -0.1, 5.9))
+    set_mat(bpy.context.object, iron)
+    for i in range(8):
+        angle = math.tau * i / 8
+        x = math.cos(angle) * 1.8
+        y = -0.1 + math.sin(angle) * 1.8
+        beam("Chandelier chain", (x, y, 5.95), (x * 0.74, y * 0.74, 4.9), 0.035, iron, 8, tip=0.03)
+        cylinder("Chandelier candle", (x, y, 5.6), 0.095, 0.48, candle, 12)
+        ico("Chandelier flame", (x, y, 5.89), (0.055, 0.055, 0.13), flame, 2)
+    # A ring of blood runes anchors the altar to the nave.
+    for radius in (2.4, 2.62):
+        bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=0.022, major_segments=80, minor_segments=8, location=(0.0, -3.8, 0.015))
+        set_mat(bpy.context.object, red)
+    for i in range(12):
+        angle = math.tau * i / 12
+        x, y = math.cos(angle) * 2.5, -3.8 + math.sin(angle) * 2.5
+        line("Blood rite sigil", [(x - 0.11, y, 0.03), (x, y + 0.15, 0.03), (x + 0.11, y, 0.03)], 0.018, red)
+    # Broken pews and a torn standard break the nave's perfect symmetry.
+    cube("Splintered pew seat", (-4.2, -2.35, 0.48), (2.7, 0.38, 0.18), stone, 0.06, (0.0, 0.0, -0.12))
+    cube("Splintered pew back", (-4.25, -2.16, 0.93), (2.65, 0.18, 0.75), stone, 0.05, (0.04, 0.0, -0.12))
+    for x in (-5.2, -3.2):
+        beam("Broken pew leg", (x, -2.33, 0.42), (x + 0.08, -2.25, 0.08), 0.085, gilt, 8, tip=0.04)
+    polygon("Torn crimson cathedral standard", [(4.8, 1.8, 5.2), (6.2, 1.8, 5.35), (5.95, 1.8, 3.2), (5.55, 1.8, 3.55), (5.3, 1.8, 3.1), (4.8, 1.8, 3.8)], red)
+    beam("Standard iron crossbar", (4.65, 1.75, 5.28), (6.35, 1.75, 5.28), 0.04, iron, 8, tip=0.035)
+    # Blood has an irregular edge and catches only the strongest window highlights.
+    pool_rng = random.Random(147)
+    pool_points = []
+    for i in range(40):
+        angle = math.tau * i / 40
+        radius = pool_rng.uniform(0.82, 1.0)
+        pool_points.append((math.cos(angle) * 2.15 * radius, -4.5 + math.sin(angle) * 0.76 * radius, 0.01))
+    polygon("Irregular mirror of blood", pool_points, pooled_blood)
     for x in (-4.5, 4.5):
         point_light("Bloodglass caustic", (x, 1.4, 3.4), (1.0, 0.06, 0.13), 250, 1.0)
+    point_light("Altar flame pool", (0.0, -2.4, 2.4), (1.0, 0.12, 0.025), 390, 2.4)
     area_light("Ritual gold fill", (0.0, -5.0, 5.0), (0.0, 0.0, 2.0), (1.0, 0.32, 0.12), 820, 4.0)
+    volume_box("Cathedral incense haze", (0.0, 1.0, 8.0), (44.0, 48.0, 19.0), (0.25, 0.045, 0.08), 0.004)
     return scene
 
 
 def crypt():
     scene = setup("Scorched Crypt", (0.025, 0.008, 0.004), (0.0, 0.0, 1.2), "crypt.png")
+    scene.camera.location = (9.0, -22.5, 8.5)
+    scene.camera.rotation_euler = (Vector((0.0, 0.15, 1.4)) - scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera.data.lens = 39
     basalt = mat("Black volcanic basalt", (0.035, 0.028, 0.03), 0.84, 0.12, noise_scale=10, bump_strength=0.3)
     lava = mat("Molten bloodstone", (0.4, 0.025, 0.006), 0.12, 0.0, (1.0, 0.07, 0.006), 1.6, bump_strength=0.03)
     copper = mat("Burnished copper", (0.35, 0.085, 0.025), 0.62, 0.26, noise_scale=9)
     smoke = mat("Ash cloud", (0.11, 0.09, 0.09), 0.0, 1.0, noise_scale=3, bump_strength=0.2)
+    bone = mat("Furnace-baked bone", (0.34, 0.27, 0.21), 0.84, 0.0, noise_scale=11, bump_strength=0.18)
+    void = mat("Crucible darkness", (0.004, 0.004, 0.006), 0.5, 0.08)
     cube("Volcanic ledge", (0, 0, -0.4), (23, 18, 0.8), basalt, 0.18)
     # Broken cavern walls are built from irregular boulders and cut pillars.
     for i, x in enumerate((-6.3, -4.9, -3.6, 3.8, 5.1, 6.25)):
         height = (2.6, 3.8, 2.1, 3.4, 2.5, 4.0)[i]
         ico("Riven cavern column", (x, 2.6, height * 0.5), (0.75 + 0.12 * (i % 2), 0.74, height * 0.64), basalt, 2)
         beam("Jagged roof tooth", (x, 2.6, height), (x + 0.28, 2.65, height + 1.15), 0.55, basalt, 8, tip=0.04)
+    # A ribbed basalt vault closes the rear silhouette and makes the cavern feel immense.
+    for i, x in enumerate((-5.7, -3.8, -1.9, 0.0, 1.9, 3.8, 5.7)):
+        z = 5.2 + (0.3 if i % 2 else -0.1)
+        beam("Vault rib left", (x, 2.8, 0.3), (x * 0.58, 2.8, z), 0.42, basalt, 10, tip=0.19)
+        beam("Vault rib right", (x, 2.8, 0.3), (x * 0.58 + 0.25, 2.8, z), 0.34, copper if i % 3 == 0 else basalt, 10, tip=0.12)
+    # A barred crucible door sits at the end of the lava channel.
+    cube("Crucible door shadow", (0.0, 3.05, 2.1), (3.4, 0.3, 3.8), void, 0.12)
+    pointed_arch("Crucible iron frame", 0.0, 2.83, 0.25, 4.0, 4.1, 0.15, copper)
+    for x in (-1.35, -0.9, -0.45, 0.0, 0.45, 0.9, 1.35):
+        beam("Crucible gate bar", (x, 2.78, 0.3), (x, 2.78, 3.7), 0.042, copper, 8, tip=0.035)
+    for z in (0.8, 1.75, 2.7):
+        line("Crucible gate crossbar", [(-1.5, 2.75, z), (0.0, 2.75, z + 0.08), (1.5, 2.75, z)], 0.05, copper)
     # A bright fissure snakes across the forecourt, contained by fractured stone.
-    line("Lava fissure", [(-5.4, -4.4, 0.03), (-2.7, -3.0, 0.04), (-0.8, -3.35, 0.05), (1.2, -1.8, 0.04), (3.6, -1.1, 0.05), (5.0, 0.8, 0.04)], 0.12, lava)
-    line("Lava tributary", [(-0.9, -3.35, 0.035), (-1.7, -1.4, 0.04), (-3.0, 0.1, 0.035)], 0.075, lava)
+    line("Lava fissure", [(-8.8, -4.4, 0.03), (-5.8, -3.7, 0.04), (-2.7, -3.0, 0.04), (-0.8, -3.35, 0.05), (1.2, -1.8, 0.04), (3.6, -1.1, 0.05), (5.0, 0.8, 0.04), (8.5, 1.7, 0.03)], 0.026, lava)
+    line("Lava tributary", [(-0.9, -3.35, 0.035), (-1.7, -1.4, 0.04), (-3.0, 0.1, 0.035)], 0.019, lava)
+    line("Lava branch · eastern", [(1.2, -1.8, 0.04), (2.1, -3.0, 0.04), (2.9, -4.8, 0.035)], 0.017, lava)
+    line("Lava branch · western", [(-2.7, -3.0, 0.04), (-3.8, -2.0, 0.035), (-4.2, -0.6, 0.04)], 0.015, lava)
     # Ember vent in the central ground.
     ico("Open vent core", (0.4, -0.45, 0.12), (0.68, 0.58, 0.28), lava, 3)
     for i, angle in enumerate((0.2, 1.25, 2.4, 3.4, 4.5, 5.45)):
         x = 0.4 + math.cos(angle) * 1.5
         y = -0.45 + math.sin(angle) * 1.2
         ico("Split basalt rim", (x, y, 0.35), (0.56, 0.44, 0.56 + 0.12 * (i % 3)), basalt, 2)
+    for x, y, rx, ry in [(-4.3, -2.6, 1.05, 0.52), (4.0, 0.0, 0.72, 0.43), (-0.5, 1.0, 0.85, 0.44)]:
+        pool = cylinder("Lava reflection pool", (x, y, 0.015), 1.0, 0.028, lava, 48)
+        pool.scale = (rx, ry, 1.0)
+        for i in range(7):
+            angle = math.tau * i / 7
+            beam("Cooling basalt shard", (x + math.cos(angle) * rx, y + math.sin(angle) * ry, 0.04), (x + math.cos(angle) * (rx + 0.34), y + math.sin(angle) * (ry + 0.24), 0.12), 0.16, basalt, 7, tip=0.015)
     # Scattered glowing embers add depth without turning the whole scene neon.
-    for i in range(26):
-        x = -4.6 + (i * 37 % 91) / 10.0
-        y = -2.0 + (i * 23 % 51) / 12.0
-        z = 0.22 + (i * 17 % 30) / 12.0
-        ico("Suspended cinder", (x, y, z), (0.035, 0.035, 0.08), lava, 1)
+    ember_rng = random.Random(811)
+    for i in range(58):
+        x = ember_rng.uniform(-5.6, 5.6)
+        y = ember_rng.uniform(-4.7, 3.0)
+        z = ember_rng.uniform(0.35, 4.4)
+        ember = ico("Suspended cinder", (x, y, z), (0.025, 0.025, ember_rng.uniform(0.05, 0.11)), lava, 1)
+        ember.rotation_euler.x = ember_rng.uniform(-0.5, 0.5)
+    # Remains left by the last expedition: bone shapes rather than decorative dots.
+    for i, (x, y, s) in enumerate([(-4.9, -4.8, 0.62), (4.2, -3.5, 0.52), (-2.8, 0.4, 0.44)]):
+        skull("Ashen pilgrim %02d" % i, (x, y, 0.18), s, bone, void)
+        for side in (-1, 1):
+            beam("Broken pilgrim rib", (x + side * s * 0.3, y + 0.1, 0.18), (x + side * s * 1.15, y - 0.25, 0.08), 0.055, bone, 8, tip=0.04)
+    # Real volume scattering replaces the glossy placeholder smoke blobs.
+    volume_box("Venting ash plume", (0.4, -0.45, 3.0), (3.8, 3.2, 6.0), (0.12, 0.085, 0.075), 0.035)
     point_light("Lava bloom", (0.4, -0.4, 0.42), (1.0, 0.12, 0.015), 450, 2.6)
     area_light("Deep amber bounce", (0.0, -5.0, 3.0), (0.0, 0.0, 0.0), (1.0, 0.16, 0.025), 1080, 5.0)
+    area_light("Furnace light beyond the gate", (0.0, 4.0, 3.6), (0.0, 0.0, 1.0), (1.0, 0.18, 0.02), 1700, 3.2)
+    volume_box("Red ash in the crypt", (0.0, 0.0, 4.8), (44.0, 42.0, 12.0), (0.38, 0.075, 0.025), 0.008)
     return scene
 
 
 def battlements():
     scene = setup("Castle Battlements", (0.008, 0.022, 0.06), (0.0, 0.0, 1.3), "battlements.png")
+    scene.camera.location = (9.5, -24.0, 10.6)
+    scene.camera.rotation_euler = (Vector((0.0, 0.15, 2.45)) - scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera.data.lens = 37
     stone = mat("Storm-soaked blue granite", (0.07, 0.1, 0.16), 0.71, 0.2, noise_scale=9, bump_strength=0.24)
     iron = mat("Black weather iron", (0.018, 0.028, 0.055), 0.84, 0.18, noise_scale=5)
     storm = mat("Static blue arc", (0.18, 0.52, 1.0), 0.08, 0.0, (0.16, 0.47, 1.0), 2.0, bump_strength=0.02)
+    storm_core = mat("Lightning white-hot core", (0.48, 0.78, 1.0), 0.05, 0.0, (0.38, 0.72, 1.0), 5.2, bump_strength=0.0)
     wet = mat("Rain slick parapet", (0.035, 0.05, 0.085), 0.35, 0.16, noise_scale=16, bump_strength=0.12)
+    wing = mat("Gargoyle patinated wing", (0.025, 0.043, 0.07), 0.74, 0.24, noise_scale=7, bump_strength=0.2)
     cube("Wet rampart floor", (0, 0, -0.35), (24, 20, 0.7), wet, 0.12)
     # Parapet walls and crenellations frame the storm and create a clear platform silhouette.
     cube("West battlement", (-5.2, 1.8, 1.3), (2.2, 7.5, 2.9), stone, 0.12)
@@ -495,15 +684,54 @@ def battlements():
     # Stair tower behind a lightning struck gargoyle.
     for z, size in [(1.0, 4.6), (2.1, 3.9), (3.1, 3.1), (4.0, 2.25)]:
         cube("Storm watchtower course", (0.1, 4.0, z), (size, 2.3, 0.65), stone, 0.12)
-    cylinder("Gargoyle perch", (0.1, 0.2, 1.25), 0.86, 0.28, iron, 12)
-    ico("Gargoyle chest", (0.1, -0.1, 2.0), (0.48, 0.37, 0.55), stone, 2)
-    ico("Gargoyle head", (0.1, -0.26, 2.75), (0.32, 0.29, 0.3), stone, 2)
+    # A distant skyline gives the tower a real height above a rain-swallowed city.
+    skyline_rng = random.Random(305)
+    for i, x in enumerate((-10.0, -7.8, -5.7, -3.8, 3.9, 6.1, 8.3, 10.1)):
+        height = skyline_rng.uniform(4.0, 8.8)
+        width = skyline_rng.uniform(1.0, 1.9)
+        base_y = 9.0 + skyline_rng.uniform(-0.2, 1.4)
+        cube("Drowned city keep", (x, base_y, height * 0.5), (width, 1.35, height), stone, 0.08)
+        for z in range(1, int(height), 2):
+            cube("Keep slit window", (x, base_y - 0.69, z + 0.45), (0.13, 0.035, 0.46), storm, 0.02)
+        if i % 2 == 0:
+            bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=width * 0.72, radius2=0.0, depth=height * 0.28, location=(x, base_y, height + height * 0.14))
+            set_mat(bpy.context.object, iron)
+        else:
+            for dx in (-0.45, 0.0, 0.45):
+                cube("Keep merlon", (x + dx, base_y, height + 0.22), (0.27, 0.48, 0.46), stone, 0.035)
+    # The gargoyle is a carved statue with a membrane silhouette, claws and rib detail.
+    cylinder("Gargoyle tiered plinth", (0.1, 0.2, 1.08), 0.95, 0.24, iron, 24)
+    cylinder("Gargoyle perch", (0.1, 0.2, 1.32), 0.79, 0.26, stone, 24)
+    ico("Gargoyle haunch", (0.1, -0.03, 1.77), (0.52, 0.39, 0.42), wing, 2)
+    ico("Gargoyle chest", (0.1, -0.1, 2.15), (0.47, 0.34, 0.62), stone, 3)
+    ico("Gargoyle head", (0.1, -0.32, 2.8), (0.35, 0.32, 0.36), stone, 3)
+    ico("Gargoyle muzzle", (0.1, -0.58, 2.68), (0.26, 0.22, 0.17), wing, 2)
+    for rib in range(4):
+        z = 1.95 + rib * 0.16
+        line("Carved chest rib", [(-0.24, -0.408, z), (0.1, -0.47, z - 0.04), (0.44, -0.408, z)], 0.025, iron)
     for side in (-1, 1):
-        beam("Gargoyle horn", (0.1 + side * 0.18, -0.22, 2.9), (0.1 + side * 0.3, -0.2, 3.45), 0.13, stone, 8, tip=0.01)
-        ico("Blue storm eye", (0.1 + side * 0.12, -0.53, 2.77), (0.06, 0.035, 0.065), storm, 2)
-        line("Folded stone wing", [(0.1 + side * 0.3, 0.0, 2.45), (0.1 + side * 1.0, 0.15, 3.2), (0.1 + side * 1.55, 0.2, 2.5), (0.1 + side * 1.2, 0.1, 1.85)], 0.12, stone)
+        beam("Gargoyle horn", (0.1 + side * 0.18, -0.27, 2.98), (0.1 + side * 0.31, -0.24, 3.58), 0.13, stone, 8, tip=0.008)
+        ico("Blue storm eye", (0.1 + side * 0.14, -0.57, 2.82), (0.065, 0.04, 0.07), storm_core, 2)
+        # A sculpted web sits behind the ribs, with each spar visible in silhouette.
+        wing_points = [
+            (0.1 + side * 0.27, 0.13, 2.42),
+            (0.1 + side * 0.76, 0.15, 3.35),
+            (0.1 + side * 0.52, 0.15, 2.76),
+            (0.1 + side * 1.37, 0.16, 3.05),
+            (0.1 + side * 0.91, 0.16, 2.45),
+            (0.1 + side * 1.23, 0.16, 1.9),
+            (0.1 + side * 0.55, 0.13, 1.78),
+        ]
+        polygon("Gargoyle wing web", wing_points, wing)
+        for end in (wing_points[1], wing_points[3], wing_points[5]):
+            beam("Gargoyle wing spar", (0.1 + side * 0.34, 0.09, 2.35), end, 0.09, stone, 9, tip=0.015)
+        line("Folded stone wing edge", [wing_points[0], wing_points[1], wing_points[3], wing_points[5]], 0.08, stone)
+        beam("Gargoyle hooked talon", (0.1 + side * 0.48, -0.02, 1.78), (0.1 + side * 0.58, -0.15, 1.43), 0.105, iron, 8, tip=0.015)
+        for claw_i in range(3):
+            beam("Gargoyle toe claw", (0.1 + side * (0.22 + claw_i * 0.13), -0.35, 1.34), (0.1 + side * (0.25 + claw_i * 0.13), -0.53, 1.15), 0.04, iron, 7, tip=0.005)
     # A branching lightning bolt hits the tower cap; thin offshoots give it natural irregularity.
-    line("Lightning strike", [(1.0, 4.2, 8.4), (0.55, 4.05, 7.2), (0.92, 3.9, 6.15), (0.25, 3.7, 5.2), (0.35, 3.5, 4.15)], 0.055, storm)
+    line("Lightning strike aura", [(1.0, 4.2, 8.4), (0.55, 4.05, 7.2), (0.92, 3.9, 6.15), (0.25, 3.7, 5.2), (0.35, 3.5, 4.15)], 0.105, storm)
+    line("Lightning strike core", [(1.0, 4.17, 8.42), (0.55, 4.02, 7.2), (0.92, 3.87, 6.15), (0.25, 3.67, 5.2), (0.35, 3.47, 4.15)], 0.027, storm_core)
     line("Lightning fork", [(0.58, 4.0, 7.15), (-0.12, 3.95, 6.65), (-0.55, 3.8, 5.8)], 0.027, storm)
     line("Lightning fork", [(0.9, 3.92, 6.1), (1.55, 3.7, 5.65), (1.82, 3.6, 4.85)], 0.024, storm)
     point_light("Storm flash on stone", (0.45, 3.2, 4.9), (0.28, 0.57, 1.0), 650, 3.5)
@@ -513,7 +741,13 @@ def battlements():
         y = -4.0 + (i * 17 % 89) / 10.0
         z = 0.8 + (i * 43 % 75) / 10.0
         line("Rain streak", [(x, y, z), (x - 0.12, y + 0.03, z - 0.55)], 0.008, storm)
-    area_light("Lightning rim", (0.0, 3.5, 7.0), (0.0, 0.0, 1.0), (0.16, 0.42, 1.0), 2300, 2.5)
+    # Storm water collects along the parapet and mirrors the blue flash.
+    for x, y, radius in [(-4.3, -4.1, 1.0), (-1.9, -5.5, 0.68), (2.1, -4.4, 0.83), (4.6, -2.6, 0.72)]:
+        bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=0.025, major_segments=40, minor_segments=8, location=(x, y, 0.018))
+        set_mat(bpy.context.object, storm)
+    area_light("Lightning rim", (0.0, 3.5, 7.0), (0.0, 0.0, 1.0), (0.16, 0.42, 1.0), 2800, 2.5)
+    point_light("Strike blast above the parapet", (0.35, 3.4, 4.7), (0.18, 0.48, 1.0), 1300, 4.5)
+    volume_box("Rain veil over the abyss", (0.0, 2.0, 7.0), (46.0, 48.0, 20.0), (0.12, 0.23, 0.46), 0.007)
     return scene
 
 

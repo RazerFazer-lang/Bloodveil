@@ -138,6 +138,9 @@ func _process(delta: float) -> void:
 				AudioSynth.play_hit(false)
 				if randf() < 0.45:
 					_main.spawn_pickup(global_position, "health", 22)
+				elif randf() < 0.08:
+					# Hidden cache: the first roll in a broken urn may contain equipment.
+					_main.spawn_equipment_pickup(global_position, EquipmentData.roll_item(_main.player.luck, false))
 				else:
 					SaveManager.add_gold(15)
 					GameEvents.gold_gained.emit(15)

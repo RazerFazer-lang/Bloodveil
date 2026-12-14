@@ -45,6 +45,8 @@ var vfx_boss_aoe_rune: Texture2D     # 6 frames (192x192)
 var tex_dagger: Texture2D
 var tex_soul_blade: Texture2D
 var tex_frost_bolt: Texture2D
+var tex_moon_bow: Texture2D
+var tex_moon_arrow: Texture2D
 var tex_plague_flask: Texture2D
 var tex_bone_skull: Texture2D
 var tex_slash_arc: Texture2D
@@ -64,6 +66,8 @@ var biome_landmarks: Dictionary = {}
 var tex_xp_gem: Texture2D
 var tex_blood_crystal: Texture2D
 var tex_health_orb: Texture2D
+var loot_icons: Dictionary = {}
+var gear_aura_arts: Dictionary = {}
 
 var tex_blood_splat: Array[ImageTexture] = []
 var tex_light_radial: ImageTexture
@@ -122,6 +126,8 @@ func _ready() -> void:
 	tex_dagger = _load_png("res://assets/blender_renders/weapon_blood_dagger.png")
 	tex_soul_blade = _load_png("res://assets/blender_renders/weapon_soul_blade.png")
 	tex_frost_bolt = _load_png("res://assets/blender_renders/weapon_frost_bolt.png")
+	tex_moon_bow = _load_png("res://assets/blender_renders/weapon_moon_bow.png")
+	tex_moon_arrow = _load_png("res://assets/blender_renders/weapon_moon_arrow.png")
 	tex_plague_flask = _load_png("res://assets/blender_renders/weapon_plague_flask.png")
 	tex_bone_skull = _load_png("res://assets/blender_renders/weapon_bone_skull.png")
 	tex_slash_arc = _load_png("res://assets/blender_renders/weapon_slash_arc.png")
@@ -147,6 +153,23 @@ func _ready() -> void:
 	tex_xp_gem = _load_png("res://assets/blender_renders/pickup_xp_gem.png")
 	tex_blood_crystal = _load_png("res://assets/blender_renders/pickup_blood_crystal.png")
 	tex_health_orb = _load_png("res://assets/blender_renders/pickup_health_potion.png")
+	loot_icons = {
+		"loot_mantle": _load_png("res://assets/blender_renders/loot_mantle.png"),
+		"loot_boots": _load_png("res://assets/blender_renders/loot_boots.png"),
+		"loot_charm": _load_png("res://assets/blender_renders/loot_charm.png"),
+		"loot_moss_heart": _load_png("res://assets/blender_renders/loot_moss_heart.png"),
+		"loot_ring": _load_png("res://assets/blender_renders/loot_ring.png"),
+		"loot_pendant": _load_png("res://assets/blender_renders/loot_pendant.png"),
+		"loot_lantern": _load_png("res://assets/blender_renders/loot_lantern.png"),
+		"loot_chalice": _load_png("res://assets/blender_renders/loot_chalice.png"),
+		"loot_crown": _load_png("res://assets/blender_renders/loot_crown.png"),
+		"loot_worldroot": _load_png("res://assets/blender_renders/loot_worldroot.png"),
+	}
+	gear_aura_arts = {
+		"storm": _load_png("res://assets/blender_renders/aura_storm.png"),
+		"phoenix": _load_png("res://assets/blender_renders/aura_phoenix.png"),
+		"worldroot": _load_png("res://assets/blender_renders/aura_worldroot.png"),
+	}
 
 	for i in range(4):
 		tex_blood_splat.append(_make_blood_splat_texture(i * 1337 + 42))
@@ -174,6 +197,12 @@ func get_biome_landmarks(biome_id: String) -> Array:
 
 func get_biome_key_art(biome_id: String) -> Texture2D:
 	return biome_key_arts.get(biome_id, tex_menu_bg)
+
+func get_loot_icon(icon_id: String) -> Texture2D:
+	return loot_icons.get(icon_id, loot_icons.get("loot_charm"))
+
+func get_gear_aura(style_id: String) -> Texture2D:
+	return gear_aura_arts.get(style_id, null)
 
 func _create_img(w: int, h: int) -> Image:
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)

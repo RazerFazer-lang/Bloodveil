@@ -5,6 +5,7 @@ const SFX_FILES := {
 	"scythe": "res://assets/audio/sourced/sword-swing.wav",
 	"dagger": "res://assets/audio/sourced/dagger-stab.wav",
 	"frost": "res://assets/audio/sourced/magic/ice.ogg",
+	"bow": "res://assets/audio/sourced/shoot.ogg",
 	"fire": "res://assets/audio/sourced/magic/fireball.ogg",
 	"lightning": "res://assets/audio/sourced/magic/lightning.ogg",
 	"plague": "res://assets/audio/sourced/magic/poison.ogg",
@@ -324,6 +325,7 @@ func play_weapon(wid: String) -> void:
 		"crimson_scythe": _play_key("scythe", randf_range(0.92, 1.08), -7.5)
 		"blood_daggers": _play_key("dagger", randf_range(0.95, 1.18), -10.5)
 		"frost_crossbow": _play_key("frost", randf_range(0.95, 1.15), -9.0)
+		"moonbow": _play_key("bow", randf_range(0.94, 1.08), -9.0)
 		"hellfire_nova": _play_key("fire", randf_range(0.9, 1.08), -5.0)
 		"lightning_storm": _play_key("lightning", randf_range(0.92, 1.15), -6.5)
 		"plague_flask": _play_key("plague", randf_range(0.92, 1.12), -8.5)
@@ -356,6 +358,8 @@ func play_pickup(kind: String) -> void:
 			_play_key("health", randf_range(0.96, 1.04), -7.0)
 		"blood_crystal":
 			_play_key("blood_crystal", randf_range(0.94, 1.06), -7.5)
+		"equipment":
+			_play_key("chest_reward", randf_range(0.94, 1.06), -7.0)
 		_:
 			var pitch := 1.0 + minf(_xp_pitch_step, 10) * 0.035
 			_xp_pitch_step += 1

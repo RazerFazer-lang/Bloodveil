@@ -68,6 +68,11 @@ func _on_chest_opened(tier: int) -> void:
 	SaveManager.add_gold(gold_reward)
 	GameEvents.gold_gained.emit(gold_reward)
 	_add_loot_row("+%d Gold & Blutkristalle!" % gold_reward, Color(1.0, 0.84, 0.25))
+	var equipment := EquipmentData.roll_item(_player.luck, true)
+	if not equipment.is_empty():
+		SaveManager.add_equipment(equipment, _player.char_id)
+		var rarity := int(equipment.get("rarity", EquipmentData.Rarity.COMMON))
+		_add_loot_row("%s  ·  %s  ·  %s" % [EquipmentData.RARITY_NAMES[rarity].to_upper(), str(equipment.get("name", "Relikt")), str(equipment.get("bonus_text", ""))], EquipmentData.get_rarity_color(rarity))
 
 	# Check Weapon Evolution first!
 	var evo_id := WeaponData.get_available_evolution(_player)

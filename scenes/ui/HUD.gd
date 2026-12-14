@@ -47,6 +47,7 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_stats: Label
 var _endless_btn: Button
+var _end_loot_label: Label
 
 func setup(player_ref: Player, main_ref: Node) -> void:
 	_player = player_ref
@@ -60,8 +61,9 @@ func setup(player_ref: Player, main_ref: Node) -> void:
 	GameEvents.boss_spawned.connect(_on_boss_spawned)
 	GameEvents.boss_hp_changed.connect(_on_boss_hp_changed)
 	GameEvents.boss_defeated.connect(func(_n): _boss_box.visible = false)
-	GameEvents.player_died.connect(func(): _show_end_screen(false))
-	GameEvents.run_victory.connect(func(): _show_end_screen(true))
+	GameEvents.equipment_looted.connect(_on_equipment_looted)
+	GameEvents.character_unlocked.connect(_on_character_unlocked)
+	GameEvents.run_finished.connect(_show_end_screen)
 
 func _build_ui() -> void:
 	layer = 10
@@ -242,8 +244,8 @@ func _build_ui() -> void:
 	_end_panel = PanelContainer.new()
 	_end_panel.theme = GothicTheme.theme
 	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.position = Vector2(-260, -190)
-	_end_panel.custom_minimum_size = Vector2(520, 380)
+	_end_panel.position = Vector2(-310, -245)
+	_end_panel.custom_minimum_size = Vector2(620, 490)
 	_end_panel.visible = false
 	_end_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON, Color(0.055, 0.025, 0.075, 0.97), 3, 22))
 	add_child(_end_panel)
@@ -262,6 +264,14 @@ func _build_ui() -> void:
 	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_stats.add_theme_font_size_override("font_size", 15)
 	ev.add_child(_end_stats)
+
+	_end_loot_label = Label.new()
+	_end_loot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_loot_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_loot_label.custom_minimum_size.y = 90
+	_end_loot_label.add_theme_font_size_override("font_size", 13)
+	_end_loot_label.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	ev.add_child(_end_loot_label)
 
 	_endless_btn = GothicTheme.make_gothic_button(Localization.tr_key("endless_continue"), true, 42)
 	_endless_btn.pressed.connect(func():
@@ -397,6 +407,22 @@ func _on_achievement_unlocked(ach: Dictionary) -> void:
 	_toast_panel.modulate.a = 1.0
 	_toast_timer = 4.2
 
+func _on_equipment_looted(item: Dictionary, hero_id: String) -> void:
+	if hero_id != _player.char_id:
+		return
+	var rarity := int(item.get("rarity", EquipmentData.Rarity.COMMON))
+	_toast_lbl.text = "%s  ·  %s\n%s" % [EquipmentData.RARITY_NAMES.get(rarity, "Beute").to_upper(), str(item.get("name", "Relikt")), str(item.get("bonus_text", ""))]
+	_toast_panel.visible = true
+	_toast_panel.modulate.a = 1.0
+	_toast_timer = 3.8
+
+func _on_character_unlocked(character_id: String) -> void:
+	var character: Dictionary = CharacterData.get_char(character_id)
+	_toast_lbl.text = "NEUER JÄGER FREIGESCHALTET\n%s  ·  Zur Heldenkrypta im Sanktuarium" % str(character.get("name", character_id)).to_upper()
+	_toast_panel.visible = true
+	_toast_panel.modulate.a = 1.0
+	_toast_timer = 4.5
+
 func _on_boss_spawned(bname: String, mhp: float) -> void:
 	_boss_lbl.text = "%s – PHASE 1" % bname
 	_boss_bar.max_value = mhp
@@ -424,6 +450,15 @@ func _show_end_screen(victory: bool) -> void:
 		mvp_txt, mins, secs, _player.level, _main.total_kills, _main.max_combo,
 		_player.stats_damage, dps, _player.stats_blood_damage, _player.stats_revives, _main.run_gold
 	]
+	var run_loot: Array = SaveManager.data.get("last_run_loot", [])
+	var loot_lines: PackedStringArray = []
+	for i in range(mini(5, run_loot.size())):
+		var item: Dictionary = run_loot[i]
+		var rarity := int(item.get("rarity", EquipmentData.Rarity.COMMON))
+		loot_lines.append("%s  ·  %s" % [EquipmentData.RARITY_NAMES.get(rarity, "Beute"), str(item.get("name", "Relikt"))])
+	if run_loot.size() > 5:
+		loot_lines.append("und %d weitere Gegenstände" % (run_loot.size() - 5))
+	_end_loot_label.text = "GEFUNDENE AUSRÜSTUNG\n" + ("\n".join(loot_lines) if not loot_lines.is_empty() else "Keine Ausrüstung gefunden")
 	_end_panel.visible = true
 
 class MinimapControl extends Control:

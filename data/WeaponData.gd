@@ -28,6 +28,7 @@ const RARITY_MULT := {
 # Weapons bought in the hub. Starters are granted by SaveManager; the rest
 # become available as the hunter's profile grows.
 const FORGE := {
+	"moonbow": {"level": 2, "shards": 4},
 	"frost_crossbow": {"level": 2, "shards": 4},
 	"hellfire_nova": {"level": 4, "shards": 7},
 	"lightning_storm": {"level": 6, "shards": 10},
@@ -43,6 +44,7 @@ const PASSIVES := {
 	"frost_rune": {"id": "frost_rune", "name": "Frostrune", "desc": "-10% Cooldown & längeres Einfrieren", "evolves": "frost_crossbow"},
 	"pyro_tome": {"id": "pyro_tome", "name": "Feuer-Grimoire", "desc": "+12% Crit-Chance & Overkill-Kraft", "evolves": "hellfire_nova"},
 	"storm_amulet": {"id": "storm_amulet", "name": "Sturm-Amulett", "desc": "+25 Max HP & +10% Glück", "evolves": "lightning_storm"},
+	"thorn_quiver": {"id": "thorn_quiver", "name": "Dornenköcher", "desc": "+15% Projektilschaden & +1 Durchschlag", "evolves": "moonbow"},
 }
 
 const EVOLUTIONS := {
@@ -52,6 +54,7 @@ const EVOLUTIONS := {
 	"frost_crossbow": {"passive": "frost_rune", "evo_name": "GLETSCHER-SALVE", "desc": "Durchschlagende Eisspeere, die ganze Reihen einfrieren!"},
 	"hellfire_nova": {"passive": "pyro_tome", "evo_name": "APOKALYPSE-INFERNO", "desc": "Doppelte Feuer-Schockwellen – löst sofort Blut+Feuer Explosionen aus!"},
 	"lightning_storm": {"passive": "storm_amulet", "evo_name": "ZORN DER GÖTTER", "desc": "Dauer-Kettenblitze, die vereiste Gegner massiv Zerschmettern!"},
+	"moonbow": {"passive": "thorn_quiver", "evo_name": "MONDLICHT-SALVE", "desc": "Ein Fächer aus durchschlagenden Mondpfeilen markiert Gegner mit Fluch!"},
 }
 
 static func get_all_weapons() -> Dictionary:
@@ -83,6 +86,13 @@ static func get_all_weapons() -> Dictionary:
 			"level": 0, "max_level": 8, "evolved": false,
 			"damage": 19.0, "cooldown": 0.85, "area": 1.0, "count": 2, "pierce": 2, "bleed_stacks": 0, "crit_bonus": 0.10,
 			"color": Color(0.35, 0.88, 1.0),
+		},
+		"moonbow": {
+			"id": "moonbow", "name": "Mondbogen", "category": "projectile", "element": "curse",
+			"desc": "Schnelle, präzise Pfeile markieren Gegner mit Fluch.", "evo_hint": "Evo mit: Dornenköcher",
+			"level": 0, "max_level": 8, "evolved": false,
+			"damage": 18.0, "cooldown": 0.72, "area": 1.0, "count": 1, "pierce": 2, "bleed_stacks": 0, "crit_bonus": 0.18,
+			"color": Color(0.46, 0.95, 0.62),
 		},
 		"hellfire_nova": {
 			"id": "hellfire_nova", "name": "Höllenfeuer-Nova", "category": "zone", "element": "fire",

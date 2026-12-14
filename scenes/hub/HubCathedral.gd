@@ -64,6 +64,10 @@ func _ready() -> void:
 	_spawn_local_hunter()
 	_build_hub_ui()
 	NetworkManager.lobby_updated.connect(_on_lobby_updated)
+	GameEvents.character_unlocked.connect(func(character_id: String):
+		var unlocked_name := str(CharacterData.get_char(character_id).get("name", character_id))
+		_prompt_lbl.text = "NEUER JÄGER FREIGESCHALTET  ·  %s  ·  Besuche die Heldenkrypta" % unlocked_name.to_upper()
+	)
 	_on_lobby_updated()
 
 func _build_cathedral_architecture() -> void:
@@ -686,6 +690,7 @@ func _open_station(id: String) -> void:
 		"portal": _fill_portal_ui()
 		"forge": _fill_forge_ui()
 		"crypt": _fill_crypt_ui()
+		"inventory": _fill_inventory_ui()
 		"codex": _fill_codex_ui()
 		"wallet": _fill_wallet_ui()
 
@@ -1101,6 +1106,9 @@ func _fill_crypt_ui() -> void:
 	selection.add_theme_font_size_override("font_size", 11)
 	selection.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	_modal_content.add_child(selection)
+	var inventory_button := GothicTheme.make_gothic_button("Rucksack & Ausrüstung öffnen", false, 40)
+	inventory_button.pressed.connect(func(): _open_station("inventory"))
+	_modal_content.add_child(inventory_button)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -1163,7 +1171,8 @@ func _fill_crypt_ui() -> void:
 		var state := Label.new()
 		state.position = Vector2(12, 152)
 		state.size = Vector2(238, 18)
-		state.text = "✓  AKTIV" if selected else ("WÄHLEN" if unlocked else "GESPERRT · ERFOLG ERFORDERLICH")
+		var unlock_level := CharacterData.get_unlock_level(char_key)
+		state.text = "✓  AKTIV" if selected else ("WÄHLEN" if unlocked else "FREI AB PROFILSTUFE %02d" % unlock_level)
 		state.add_theme_font_size_override("font_size", 9)
 		state.add_theme_color_override("font_color", GothicTheme.COL_GOLD if selected else Color(0.46, 0.82, 0.62) if unlocked else GothicTheme.COL_TEXT_MUTED)
 		state.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1204,6 +1213,126 @@ func _fill_crypt_ui() -> void:
 			_open_station("crypt")
 		)
 		s_row.add_child(skin_button)
+
+func _fill_inventory_ui() -> void:
+	var hero_id := str(SaveManager.data.get("selected_character", "vampire_hunter"))
+	var hero: Dictionary = CharacterData.get_char(hero_id)
+	_modal_title.text = "JÄGERAUSRÜSTUNG  /  " + str(hero.get("name", hero_id)).to_upper()
+	var intro := Label.new()
+	intro.text = "BEUTE WIRD DEM JÄGER ZUGEORDNET, DER SIE AUFGESAMMELT HAT. KLICK AUF EINEN GEGENSTAND, UM IHN AUSZURÜSTEN."
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 12)
+	intro.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+	_modal_content.add_child(intro)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_modal_content.add_child(columns)
+
+	var gear_column := VBoxContainer.new()
+	gear_column.custom_minimum_size.x = 390
+	gear_column.add_theme_constant_override("separation", 8)
+	columns.add_child(gear_column)
+	var gear_heading := Label.new()
+	gear_heading.text = "AUSGERÜSTET"
+	gear_heading.add_theme_font_size_override("font_size", 13)
+	gear_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	gear_column.add_child(gear_heading)
+	var inventory := SaveManager.get_hero_inventory(hero_id)
+	var equipped: Dictionary = inventory.equipped
+	for slot in EquipmentData.SLOT_NAMES.keys():
+		var card := PanelContainer.new()
+		card.custom_minimum_size.y = 68
+		card.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.035, 0.03, 0.05, 0.92), 1, 10))
+		gear_column.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+		var slot_item: Dictionary = equipped.get(slot, {})
+		if not slot_item.is_empty():
+			var slot_icon := TextureRect.new()
+			slot_icon.custom_minimum_size = Vector2(48, 48)
+			slot_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			slot_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			slot_icon.texture = SpriteFactory.get_loot_icon(str(slot_item.get("icon", "loot_charm")))
+			row.add_child(slot_icon)
+		var copy := VBoxContainer.new()
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(copy)
+		var slot_label := Label.new()
+		slot_label.text = str(EquipmentData.SLOT_NAMES[slot]).to_upper()
+		slot_label.add_theme_font_size_override("font_size", 9)
+		slot_label.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+		copy.add_child(slot_label)
+		var item_label := Label.new()
+		if slot_item.is_empty():
+			item_label.text = "Leer"
+			item_label.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+		else:
+			item_label.text = "%s  ·  %s" % [str(slot_item.get("name", "Relikt")), str(slot_item.get("bonus_text", ""))]
+			item_label.add_theme_color_override("font_color", EquipmentData.get_rarity_color(int(slot_item.get("rarity", 0))))
+		item_label.add_theme_font_size_override("font_size", 11)
+		copy.add_child(item_label)
+		if not slot_item.is_empty():
+			var slot_id := str(slot)
+			var unequip_button := GothicTheme.make_gothic_button("Ablegen", false, 32)
+			unequip_button.pressed.connect(func():
+				SaveManager.unequip_inventory_slot(hero_id, slot_id)
+				NetworkManager.update_local_profile()
+				_open_station("inventory")
+			)
+			row.add_child(unequip_button)
+
+	var item_column := VBoxContainer.new()
+	item_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_column.add_theme_constant_override("separation", 8)
+	columns.add_child(item_column)
+	var item_heading := Label.new()
+	item_heading.text = "RUCKSACK  ·  %d GEGENSTÄNDE" % inventory.items.size()
+	item_heading.add_theme_font_size_override("font_size", 13)
+	item_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	item_column.add_child(item_heading)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	item_column.add_child(list)
+	if inventory.items.is_empty():
+		var empty := Label.new()
+		empty.text = "Noch keine Ausrüstung gefunden.\nElite-Gegner und Weltbosse lassen Relikte fallen."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.custom_minimum_size.y = 60
+		empty.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+		list.add_child(empty)
+	else:
+		for i in range(inventory.items.size()):
+			var item: Dictionary = inventory.items[i]
+			var rarity := int(item.get("rarity", EquipmentData.Rarity.COMMON))
+			var slot_name := str(EquipmentData.SLOT_NAMES.get(str(item.get("slot", "")), "Relikt"))
+			var item_row := HBoxContainer.new()
+			item_row.add_theme_constant_override("separation", 8)
+			list.add_child(item_row)
+			var icon := TextureRect.new()
+			icon.custom_minimum_size = Vector2(60, 60)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture = SpriteFactory.get_loot_icon(str(item.get("icon", "loot_charm")))
+			item_row.add_child(icon)
+			var equip_button := GothicTheme.make_gothic_button("%s  ·  %s\n%s  |  %s" % [EquipmentData.RARITY_NAMES.get(rarity, "Beute").to_upper(), str(item.get("name", "Relikt")), slot_name.to_upper(), str(item.get("bonus_text", ""))], false, 56)
+			equip_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			equip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			equip_button.add_theme_color_override("font_color", EquipmentData.get_rarity_color(rarity))
+			equip_button.tooltip_text = str(item.get("desc", ""))
+			var item_index := i
+			equip_button.pressed.connect(func():
+				SaveManager.equip_inventory_item(hero_id, item_index)
+				NetworkManager.update_local_profile()
+				_open_station("inventory")
+			)
+			item_row.add_child(equip_button)
+
+	var back_button := GothicTheme.make_gothic_button("Zur Heldenkrypta", false, 36)
+	back_button.pressed.connect(func(): _open_station("crypt"))
+	_modal_content.add_child(back_button)
 
 func _fill_codex_ui() -> void:
 	_modal_title.text = "Blutarchiv  ·  Chronik"

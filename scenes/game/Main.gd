@@ -50,6 +50,9 @@ var _enemy_sync_timer: float = 0.0
 var _weather_flash: ColorRect
 var _weather_flash_timer: float = 0.0
 var _weather_flash_tween: Tween
+var _ending_run_in_progress: bool = false
+var _end_run_timer: float = 0.0
+var _pending_run_victory: bool = false
 
 func _ready() -> void:
 	var cfg := NetworkManager.run_config
@@ -59,6 +62,7 @@ func _ready() -> void:
 	biome_def = BiomeData.get_biome(str(cfg.get("biome", "cursed_graveyard")))
 	diff_def = BiomeData.get_difficulty(str(cfg.get("difficulty", "normal")))
 	mode_id = str(cfg.get("mode", "standard"))
+	SaveManager.begin_run_loot()
 	arena_half_size = 760.0 if mode_id == "arena" else 1540.0
 	if mode_id == "boss_rush":
 		_miniboss_timer = 35.0
@@ -96,6 +100,7 @@ func _ready() -> void:
 	GameEvents.xp_gained.connect(_on_team_xp_gained)
 	GameEvents.gold_gained.connect(func(g): run_gold += g)
 	GameEvents.boss_defeated.connect(_on_boss_defeated)
+	GameEvents.player_died.connect(func(): _begin_run_end(false))
 	GameEvents.combo_updated.connect(func(c, _r, _b, _a): max_combo = maxi(max_combo, c))
 
 	GameEvents.wave_announced.emit("WELLE 1 – " + str(biome_def.name).to_upper(), "Seed #%d | %s" % [seed_v, str(diff_def.name)])
@@ -322,6 +327,17 @@ func check_team_wipe() -> void:
 	GameEvents.player_died.emit()
 
 func _process(delta: float) -> void:
+	if _ending_run_in_progress:
+		for pk in pickup_pool:
+			if pk.active:
+				pk.step_pickup(delta, player)
+		_end_run_timer -= delta
+		if _end_run_timer <= 0.0:
+			get_tree().paused = true
+			GameEvents.run_finished.emit(_pending_run_victory)
+			if _pending_run_victory:
+				GameEvents.run_victory.emit()
+		return
 	elapsed_time += delta
 	_update_waves(delta)
 	_step_entities(delta)
@@ -520,6 +536,29 @@ func spawn_pickup(pos: Vector2, kind: String, val: int) -> void:
 	_pickup_idx = (_pickup_idx + 1) % MAX_PICKUPS
 	pk.spawn(pos, kind, val)
 
+func spawn_equipment_pickup(pos: Vector2, item: Dictionary) -> void:
+	if item.is_empty():
+		return
+	var pk := pickup_pool[_pickup_idx]
+	_pickup_idx = (_pickup_idx + 1) % MAX_PICKUPS
+	pk.spawn_equipment(pos, item)
+
+func _begin_run_end(victory: bool) -> void:
+	if _ending_run_in_progress:
+		return
+	_ending_run_in_progress = true
+	_pending_run_victory = victory
+	_end_run_timer = 1.5
+	if player:
+		player.set_process(false)
+		player.set_physics_process(false)
+	for pk in pickup_pool:
+		if pk.active:
+			pk.pull_to_player()
+
+func end_run_with_victory() -> void:
+	_begin_run_end(true)
+
 func _on_team_xp_gained(amount: int) -> void:
 	var greedy := 2.0 if str(NetworkManager.run_config.get("tarot", "")) == "greedy_pact" else 1.0
 	var bonus := (1.0 + minf(float(player.combo_count) * 0.005, 0.5)) * greedy
@@ -544,6 +583,11 @@ func _on_enemy_killed(pos: Vector2, is_elite: bool, is_boss: bool, _overkill: fl
 	if is_elite:
 		SaveManager.add_blood_shards(1)
 	spawn_pickup(pos, "blood_crystal" if is_elite else "xp", xp_val)
+	if is_boss or (is_elite and randf() < 0.32):
+		spawn_equipment_pickup(pos + Vector2(randf_range(-18.0, 18.0), -12.0), EquipmentData.roll_item(player.luck, is_boss))
+	elif randf() < 0.006:
+		# A normal enemy can still drop a hidden relic; its rarity is not announced.
+		spawn_equipment_pickup(pos + Vector2(randf_range(-14.0, 14.0), -10.0), EquipmentData.roll_item(player.luck, false))
 	if is_elite or is_boss:
 		_add_interactable("chest", pos + Vector2(18, 0))
 	elif randf() < 0.025:
@@ -561,9 +605,15 @@ func _on_boss_defeated(b_name: String) -> void:
 		SaveManager.add_blood_shards(8)
 		SaveManager.add_profile_xp(180)
 		SaveManager.save_current()
-		GameEvents.run_victory.emit()
+		end_run_with_victory()
 
 func enable_endless_mode() -> void:
+	_ending_run_in_progress = false
+	_pending_run_victory = false
+	_end_run_timer = 0.0
+	if is_instance_valid(player):
+		player.set_process(true)
+		player.set_physics_process(true)
 	endless_active = true
 	AchievementManager.unlock("mode_endless")
 	get_tree().paused = false

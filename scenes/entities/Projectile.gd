@@ -82,6 +82,16 @@ func setup_shot(main_ref: Node, p_kind: String, pos: Vector2, dir: Vector2, dmg:
 			_sprite.texture = SpriteFactory.vfx_frost_bolt
 			_sprite.scale = Vector2(0.56 * area, 0.56 * area)
 			_sprite.modulate = Color(1.25, 1.35, 1.5, 1.0)
+		"moonbow":
+			speed = 760.0
+			lifetime = 1.25
+			max_lifetime = 1.25
+			radius = 15.0 * area
+			_anim_fps = 0.0
+			_sprite.hframes = 1
+			_sprite.texture = SpriteFactory.tex_moon_arrow
+			_sprite.scale = Vector2(0.19 * area, 0.19 * area)
+			_sprite.modulate = Color(1.18, 1.42, 1.16, 1.0)
 		"plague_flask":
 			speed = 430.0
 			lifetime = 1.35
@@ -145,6 +155,7 @@ func _configure_trail() -> void:
 	var trail_color := Color(1.0, 0.2, 0.32, 0.74)
 	match kind:
 		"frost_crossbow": trail_color = Color(0.38, 0.82, 1.0, 0.8)
+		"moonbow": trail_color = Color(0.42, 1.0, 0.62, 0.82)
 		"plague_flask": trail_color = Color(0.32, 0.95, 0.38, 0.74)
 		"bone_minions": trail_color = Color(0.7, 0.35, 1.0, 0.72)
 		"enemy_bolt": trail_color = Color(1.0, 0.16, 0.36, 0.78)
@@ -184,7 +195,7 @@ func _process(delta: float) -> void:
 		var t := clampf(1.0 - (lifetime / maxf(0.01, max_lifetime)), 0.0, 0.999)
 		_sprite.frame = clampi(int(t * 6.0), 0, 5)
 		_sprite.modulate.a = clampf(lifetime / 0.08, 0.0, 1.0)
-	else:
+	elif _sprite.hframes > 1:
 		_sprite.frame = int(_anim_time * _anim_fps) % 6
 
 	# Homing for Bone Summons!

@@ -21,6 +21,12 @@ const CHARACTERS := {
 		"hp": 135.0, "speed": 150.0, "armor": 4.0, "blood_mult": 1.0, "crit": 0.10, "cd": 0.85,
 		"color": Color(0.35, 0.85, 1.0), "lore": "Friert ganze Wellen ein – perfekt für Koop-Zerschmettern!"
 	},
+	"woodland_archer": {
+		"id": "woodland_archer", "name": "Waldläuferin", "role": "Bogenschützin / Fernkampf",
+		"start_weapon": "moonbow", "passive": "+22% Lauftempo & +12% Krit-Chance",
+		"hp": 105.0, "speed": 174.0, "armor": 1.0, "blood_mult": 1.0, "crit": 0.22,
+		"color": Color(0.34, 0.9, 0.46), "lore": "Liest Wind und Wurzeln. Kein Gegner kommt nah genug für einen zweiten Schlag."
+	},
 	"necromancer": {
 		"id": "necromancer", "name": "Nekromant", "role": "Beschwörer / Fluch",
 		"start_weapon": "bone_minions", "passive": "+25% XP & Skelett-Armee",
@@ -68,9 +74,18 @@ const SKINS := {
 	"bloodmoon_aura": {"name": "Blutmond-Aura (Albtraum)", "tint": Color(1.6, 0.22, 0.32)},
 }
 
+const UNLOCK_LEVELS := {
+	"vampire_hunter": 1, "blood_mage": 1, "frost_warden": 1,
+	"woodland_archer": 2, "blood_knight": 3, "crimson_cleric": 4,
+	"necromancer": 5, "plague_doctor": 6, "shadow_assassin": 7, "storm_inquisitor": 8,
+}
+
 static func get_char(id: String) -> Dictionary:
 	return CHARACTERS.get(id, CHARACTERS["vampire_hunter"])
 
 static func get_skin_tint(id: String) -> Color:
 	var s: Dictionary = SKINS.get(id, SKINS["default"])
 	return s.tint
+
+static func get_unlock_level(id: String) -> int:
+	return int(UNLOCK_LEVELS.get(id, 1))

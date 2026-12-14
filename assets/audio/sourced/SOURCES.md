@@ -8,6 +8,14 @@ Source: <https://spritepilot.com/free-game-assets/sound-effects/combat>
 
 Files used: `sword-swing.wav`, `sword-clash.wav`, `dagger-stab.wav`, `armor-hit.wav`, `punch.wav`, `hammer-smash.wav`, `body-fall.wav`, `parry.wav`, and `sword-draw.wav`.
 
+## Bow shot
+
+`shoot.ogg` is “Bow & Arrow Shot” by dorkster, downloaded from OpenGameArt. It is a combined bow-shot sound using sounds by qubodup. Licensed CC BY-SA 3.0; this attribution and license notice apply to the sound.
+
+Source: <https://opengameart.org/content/bow-arrow-shot>
+
+License: <https://creativecommons.org/licenses/by-sa/3.0/>
+
 ## SpritePilot magic and pickup sounds
 
 The selected elemental spell sounds, pickups, and chest effects come from SpritePilot's Magic and Coin & Pickup packs. Both packs are CC0 1.0; the included `LICENSE-SpritePilot-CC0.txt` applies to these files as well.
