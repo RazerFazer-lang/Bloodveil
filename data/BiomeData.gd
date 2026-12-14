@@ -1,6 +1,6 @@
 class_name BiomeData
 extends RefCounted
-## 4 Dark Fantasy Biomes + Difficulty Modifiers + Tarot Cards + Game Modes
+## 5 Dark Fantasy Biomes + Difficulty Modifiers + Tarot Cards + Game Modes
 
 const BIOMES := {
 	"verdant_forest": {
@@ -11,7 +11,7 @@ const BIOMES := {
 		"ambient": Color(0.35, 0.48, 0.38), "floor_tint": Color(0.82, 1.12, 0.83),
 		"torch_color": Color(0.35, 0.85, 0.48), "ash_color": Color(0.55, 1.0, 0.62, 0.56),
 		"weather_color": Color(0.055, 0.22, 0.12), "weather_alpha": 0.13, "weather_speed": 0.012,
-		"particle_settings": {"amount": 125, "lifetime": 7.0, "direction": Vector2(0.08, -0.5), "spread": 50.0, "gravity": Vector2(3, -9), "velocity_min": 4.0, "velocity_max": 17.0, "scale_min": 0.11, "scale_max": 0.3},
+		"particle_texture": "forest", "particle_settings": {"amount": 180, "lifetime": 8.0, "direction": Vector2(0.08, -0.5), "spread": 50.0, "gravity": Vector2(3, -9), "velocity_min": 5.0, "velocity_max": 22.0, "scale_min": 0.09, "scale_max": 0.2},
 		"boss_name": "EIKTHYRN, HIRSCHKÖNIG DER WURZELN", "win_ach": "win_forest",
 	},
 	"cursed_graveyard": {
@@ -22,7 +22,7 @@ const BIOMES := {
 		"ambient": Color(0.45, 0.40, 0.56), "floor_tint": Color(0.95, 0.92, 1.0),
 		"torch_color": Color(1.0, 0.48, 0.18), "ash_color": Color(0.78, 0.82, 0.95, 0.45),
 		"weather_color": Color(0.18, 0.21, 0.38), "weather_alpha": 0.18, "weather_speed": 0.022,
-		"particle_settings": {"amount": 88, "lifetime": 7.5, "direction": Vector2(-0.35, 0.12), "spread": 34.0, "gravity": Vector2(8, -3), "velocity_min": 6.0, "velocity_max": 18.0, "scale_min": 0.14, "scale_max": 0.34},
+		"particle_texture": "graveyard", "particle_settings": {"amount": 115, "lifetime": 8.5, "direction": Vector2(-0.35, 0.12), "spread": 34.0, "gravity": Vector2(8, -3), "velocity_min": 8.0, "velocity_max": 22.0, "scale_min": 0.11, "scale_max": 0.23},
 		"boss_name": "LORD MORVATH, GRAVENKÖNIG", "win_ach": "win_graveyard",
 	},
 	"blood_cathedral": {
@@ -33,7 +33,7 @@ const BIOMES := {
 		"ambient": Color(0.55, 0.28, 0.36), "floor_tint": Color(1.15, 0.78, 0.82),
 		"torch_color": Color(1.0, 0.16, 0.28), "ash_color": Color(1.0, 0.25, 0.35, 0.55),
 		"weather_color": Color(0.38, 0.028, 0.085), "weather_alpha": 0.16, "weather_speed": 0.034,
-		"particle_settings": {"amount": 96, "lifetime": 5.8, "direction": Vector2(-0.18, -0.82), "spread": 26.0, "gravity": Vector2(5, -12), "velocity_min": 10.0, "velocity_max": 26.0, "scale_min": 0.16, "scale_max": 0.34},
+		"particle_texture": "cathedral", "particle_settings": {"amount": 150, "lifetime": 6.2, "direction": Vector2(-0.18, -0.82), "spread": 26.0, "gravity": Vector2(5, -12), "velocity_min": 12.0, "velocity_max": 30.0, "scale_min": 0.08, "scale_max": 0.19},
 		"boss_name": "KARDINAL SANGUIS, BLUTPAPST", "win_ach": "win_cathedral",
 	},
 	"scorched_crypt": {
@@ -44,7 +44,7 @@ const BIOMES := {
 		"ambient": Color(0.56, 0.35, 0.26), "floor_tint": Color(1.15, 0.85, 0.72),
 		"torch_color": Color(1.0, 0.58, 0.12), "ash_color": Color(1.0, 0.55, 0.18, 0.65),
 		"weather_color": Color(0.42, 0.095, 0.025), "weather_alpha": 0.14, "weather_speed": 0.052,
-		"particle_settings": {"amount": 132, "lifetime": 4.2, "direction": Vector2(0.0, -1.0), "spread": 30.0, "gravity": Vector2(8, -38), "velocity_min": 24.0, "velocity_max": 72.0, "scale_min": 0.14, "scale_max": 0.4},
+		"particle_texture": "crypt", "particle_settings": {"amount": 195, "lifetime": 4.7, "direction": Vector2(0.0, -1.0), "spread": 30.0, "gravity": Vector2(8, -38), "velocity_min": 28.0, "velocity_max": 84.0, "scale_min": 0.09, "scale_max": 0.22},
 		"boss_name": "IGNIS REX, ASCHE-ÜBERLORD", "win_ach": "win_crypt",
 	},
 	"castle_battlements": {
@@ -55,7 +55,7 @@ const BIOMES := {
 		"ambient": Color(0.34, 0.38, 0.58), "floor_tint": Color(0.85, 0.92, 1.12),
 		"torch_color": Color(0.45, 0.75, 1.0), "ash_color": Color(0.65, 0.82, 1.0, 0.55),
 		"weather_color": Color(0.07, 0.16, 0.31), "weather_alpha": 0.12, "weather_speed": 0.072,
-		"particle_settings": {"amount": 165, "lifetime": 2.2, "direction": Vector2(0.2, 1.0), "spread": 12.0, "gravity": Vector2(-18, 65), "velocity_min": 90.0, "velocity_max": 168.0, "scale_min": 0.72, "scale_max": 1.16, "rain": true, "lightning": true},
+		"particle_texture": "battlements", "particle_settings": {"amount": 300, "lifetime": 2.2, "direction": Vector2(0.2, 1.0), "spread": 12.0, "gravity": Vector2(-18, 65), "velocity_min": 90.0, "velocity_max": 168.0, "scale_min": 0.42, "scale_max": 0.78, "rain": true, "lightning": true},
 		"boss_name": "DRACULIS, ERZVAMPIR DER NACHT", "win_ach": "win_castle",
 	},
 }

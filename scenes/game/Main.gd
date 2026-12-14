@@ -1,6 +1,6 @@
 extends Node2D
 ## Bloodveil Main Arena (Full Phases 1-4!)
-## - 4 Biomes, 4-Player LAN Co-op (Host-Authoritative + Team-XP + Synced Level-Up + Tombstone Revive)
+## - 5 Biomes, 4-Player LAN Co-op (Host-Authoritative + Team-XP + Synced Level-Up + Tombstone Revive)
 ## - 5 Enemy Archetypes, Mini-Bosses, Multi-Phase End Boss with AoE Warning Zones
 ## - Slot-Machine Boss Chests, Blood Shrines, Traps, Teleporters, Endless Mode & Run Seeds!
 
@@ -165,7 +165,7 @@ func _add_biome_weather() -> void:
 	fog.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fog_material := ShaderMaterial.new()
-	fog_material.shader = load("res://shaders/fog_drift.gdshader")
+	fog_material.shader = load("res://shaders/biome_fog.gdshader")
 	var fog_color := Color(biome_def.get("weather_color", Color(0.18, 0.06, 0.14)))
 	fog_color.a = float(biome_def.get("weather_alpha", 0.14))
 	fog_material.set_shader_parameter("fog_color", fog_color)
@@ -218,7 +218,8 @@ func _spawn_players() -> void:
 	var weather_settings: Dictionary = biome_def.get("particle_settings", {})
 	var is_rain: bool = bool(weather_settings.get("rain", false))
 	var weather_particles := CPUParticles2D.new()
-	weather_particles.texture = _make_rain_streak_texture() if is_rain else SpriteFactory.tex_particle_dot
+	var biome_particle_texture: Texture2D = SpriteFactory.get_biome_particle(str(biome_def.get("particle_texture", "")))
+	weather_particles.texture = _make_rain_streak_texture() if is_rain and biome_particle_texture == SpriteFactory.tex_particle_dot else biome_particle_texture
 	weather_particles.amount = int(weather_settings.get("amount", 65))
 	weather_particles.lifetime = float(weather_settings.get("lifetime", 5.5))
 	weather_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
@@ -230,6 +231,26 @@ func _spawn_players() -> void:
 	weather_particles.initial_velocity_max = float(weather_settings.get("velocity_max", 42.0))
 	weather_particles.scale_amount_min = float(weather_settings.get("scale_min", 0.15))
 	weather_particles.scale_amount_max = float(weather_settings.get("scale_max", 0.42))
+	weather_particles.lifetime_randomness = 0.32
+	weather_particles.angle_min = -180.0
+	weather_particles.angle_max = 180.0
+	weather_particles.angular_velocity_min = -22.0 if not is_rain else -8.0
+	weather_particles.angular_velocity_max = 22.0 if not is_rain else 8.0
+	weather_particles.damping_min = 1.0 if is_rain else 3.0
+	weather_particles.damping_max = 4.0 if is_rain else 9.0
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.12, 0.72, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.65), Color(1, 1, 1, 0)])
+	weather_particles.color_ramp = fade
+	if not is_rain:
+		var particle_scale := Curve.new()
+		particle_scale.add_point(Vector2(0.0, 0.18))
+		particle_scale.add_point(Vector2(0.24, 0.9))
+		particle_scale.add_point(Vector2(0.72, 0.72))
+		particle_scale.add_point(Vector2(1.0, 0.06))
+		var particle_scale_texture := CurveTexture.new()
+		particle_scale_texture.curve = particle_scale
+		weather_particles.scale_curve = particle_scale_texture
 	weather_particles.particle_flag_align_y = is_rain
 	weather_particles.color = Color(biome_def.ash_color)
 	weather_particles.z_index = 25
@@ -720,9 +741,7 @@ func _spawn_vfx_sparks(vfx_kind: String, pos: Vector2, radius: float, tint: Colo
 		_: spark_color = Color(1.0, 0.12, 0.24, 0.96)
 	var fade := Gradient.new()
 	fade.colors = PackedColorArray([spark_color, Color(spark_color.r, spark_color.g, spark_color.b, 0.0)])
-	var fade_texture := GradientTexture1D.new()
-	fade_texture.gradient = fade
-	burst.color_ramp = fade_texture
+	burst.color_ramp = fade
 	add_child(burst)
 	burst.emitting = true
 	burst.finished.connect(burst.queue_free)

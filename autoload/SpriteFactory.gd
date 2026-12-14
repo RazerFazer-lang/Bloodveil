@@ -5,6 +5,7 @@ extends Node
 var tex_menu_bg: Texture2D
 var tex_training_dummy: Texture2D
 var biome_key_arts: Dictionary = {}
+var biome_particle_textures: Dictionary = {}
 
 # 8 Blender 5.2 3D Animated Character & Enemy 6x2 SpriteSheets (Row 0 = Walk/Fly, Row 1 = Attack/Cast)!
 var sheet_hero: Texture2D
@@ -86,6 +87,13 @@ func _ready() -> void:
 		"blood_cathedral": _load_png("res://assets/art/biomes/cathedral.png"),
 		"scorched_crypt": _load_png("res://assets/art/biomes/crypt.png"),
 		"castle_battlements": _load_png("res://assets/art/biomes/battlements.png"),
+	}
+	biome_particle_textures = {
+		"forest": _load_png("res://assets/blender_renders/vfx_biome_forest.png"),
+		"graveyard": _load_png("res://assets/blender_renders/vfx_biome_graveyard.png"),
+		"cathedral": _load_png("res://assets/blender_renders/vfx_biome_cathedral.png"),
+		"crypt": _load_png("res://assets/blender_renders/vfx_biome_crypt.png"),
+		"battlements": _load_png("res://assets/blender_renders/vfx_biome_battlements.png"),
 	}
 
 	# 8x 12-frame 3D Blender Character & Enemy SpriteSheets (6 cols x 2 rows)
@@ -197,6 +205,9 @@ func get_biome_landmarks(biome_id: String) -> Array:
 
 func get_biome_key_art(biome_id: String) -> Texture2D:
 	return biome_key_arts.get(biome_id, tex_menu_bg)
+
+func get_biome_particle(particle_id: String) -> Texture2D:
+	return biome_particle_textures.get(particle_id, tex_particle_dot)
 
 func get_loot_icon(icon_id: String) -> Texture2D:
 	return loot_icons.get(icon_id, loot_icons.get("loot_charm"))
