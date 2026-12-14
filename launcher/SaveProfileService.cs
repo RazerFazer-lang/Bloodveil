@@ -1,0 +1,55 @@
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace Bloodveil.Launcher;
+
+public static class SaveProfileService
+{
+    public static string SaveDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Godot", "app_userdata", "Bloodveil", "saves");
+
+    public static SaveProfile? ReadProfile()
+    {
+        var path = Path.Combine(SaveDirectory, "slot_1.json");
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            var root = document.RootElement;
+            var stats = root.TryGetProperty("stats", out var statsNode) ? statsNode : default;
+            return new SaveProfile(
+                GetString(root, "player_name", "Vampirjäger"),
+                GetInt(root, "gold", 0),
+                GetInt(stats, "total_runs", 0),
+                GetInt(stats, "total_wins", 0),
+                GetInt(stats, "total_kills", 0));
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static string CreateBackup(string installRoot)
+    {
+        if (!Directory.Exists(SaveDirectory))
+            throw new DirectoryNotFoundException("Es wurde noch kein Bloodveil-Spielstand angelegt.");
+        var backupDirectory = Path.Combine(installRoot, "Backups");
+        Directory.CreateDirectory(backupDirectory);
+        var name = "bloodveil-saves-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip";
+        var archivePath = Path.Combine(backupDirectory, name);
+        ZipFile.CreateFromDirectory(SaveDirectory, archivePath, CompressionLevel.Optimal, includeBaseDirectory: true);
+        return archivePath;
+    }
+
+    private static string GetString(JsonElement node, string key, string fallback)
+        => node.ValueKind == JsonValueKind.Object && node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? fallback : fallback;
+
+    private static int GetInt(JsonElement node, string key, int fallback)
+        => node.ValueKind == JsonValueKind.Object && node.TryGetProperty(key, out var value) && value.TryGetInt32(out var number)
+            ? number : fallback;
+}
+
+public sealed record SaveProfile(string PlayerName, int Gold, int Runs, int Wins, int Kills);

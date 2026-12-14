@@ -1,0 +1,60 @@
+<Window x:Class="Bloodveil.Launcher.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bloodveil-Einstellungen" Width="560" Height="470" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" Background="#100D14" Foreground="#F4EEF0">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#30242D" />
+            <Setter Property="Foreground" Value="#F4EEF0" />
+            <Setter Property="BorderBrush" Value="#665254" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe UI Semibold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.82" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="LAUNCHER-EINSTELLUNGEN" FontSize="10" Foreground="#D58A92" />
+            <TextBlock Text="Release-Feed &amp; Ordner" FontSize="24" FontFamily="Georgia" Margin="0,6,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,22,0,12">
+            <TextBlock Text="GITHUB-BENUTZER" FontSize="10" Foreground="#B89FA6" Margin="0,0,0,6" />
+            <TextBox x:Name="OwnerBox" Height="34" Padding="10,7" Background="#211922" Foreground="#F4EEF0"
+                     BorderBrush="#57414A" BorderThickness="1" />
+            <TextBlock Text="REPOSITORY" FontSize="10" Foreground="#B89FA6" Margin="0,14,0,6" />
+            <TextBox x:Name="RepositoryBox" Height="34" Padding="10,7" Background="#211922" Foreground="#F4EEF0"
+                     BorderBrush="#57414A" BorderThickness="1" />
+            <TextBlock Text="SPIEL-INSTALLATIONSORDNER" FontSize="10" Foreground="#B89FA6" Margin="0,14,0,6" />
+            <TextBox x:Name="InstallRootBox" Height="34" Padding="10,7" Background="#211922" Foreground="#F4EEF0"
+                     BorderBrush="#57414A" BorderThickness="1" />
+            <TextBlock Text="LOKALER GODOT-PROJEKTPFAD (OPTIONAL)" FontSize="10" Foreground="#B89FA6" Margin="0,14,0,6" />
+            <TextBox x:Name="ProjectRootBox" Height="34" Padding="10,7" Background="#211922" Foreground="#F4EEF0"
+                     BorderBrush="#57414A" BorderThickness="1" />
+            <CheckBox x:Name="AutoCheckBox" Content="Beim Start automatisch nach Updates suchen" Margin="0,16,0,0" Foreground="#D8CCD1" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="ABBRECHEN" Width="110" Height="36" Margin="0,0,8,0" Click="Cancel_Click" />
+            <Button Content="SPEICHERN" Width="120" Height="36" Background="#A9283C" Foreground="White"
+                    BorderBrush="#E45565" Click="Save_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

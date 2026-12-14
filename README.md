@@ -1,0 +1,13 @@
+# Bloodveil
+
+Bloodveil is a dark-fantasy survivor game with four-player LAN co-op. The Windows launcher and release pipeline live in [`launcher`](launcher/README.md).
+
+## Start the project
+
+Open `project.godot` in Godot 4.8 or run the Godot executable with `--path` set to this directory. The launcher can start either an installed Windows build or the local Godot project.
+
+## Build a Windows release
+
+Install Godot 4.8 export templates and use the `Windows Desktop` preset in `export_presets.cfg`. The GitHub Actions workflow builds the game and launcher together and attaches both downloadable archives to a tagged GitHub Release.
+
+Release assets are downloaded and checked through the public GitHub Releases feed for `RazerFazer-lang/Bloodveil`.

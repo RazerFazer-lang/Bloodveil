@@ -1,0 +1,23 @@
+# Godot editor cache, imported data and exported builds
+.godot/
+build/
+export/
+
+# Launcher build output
+launcher/bin/
+launcher/obj/
+launcher/publish/
+launcher/artifacts/
+
+# Temporary source archives and local editor state
+audio-import-temp/
+*.blend1
+*.blend2
+*.tmp
+*.part
+__pycache__/
+*.py[cod]
+
+# Local user settings and save backups
+launcher.settings.json
+Backups/

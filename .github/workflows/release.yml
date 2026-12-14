@@ -1,0 +1,55 @@
+name: Bloodveil Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8 and Windows export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          include-templates: true
+
+      - name: Import project assets
+        run: godot --headless --path . --editor --import --quit
+
+      - name: Export Windows game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build, artifacts | Out-Null
+          godot --headless --path . --export-release "Windows Desktop" build/Bloodveil.exe
+          Compress-Archive -Path build/Bloodveil.exe -DestinationPath artifacts/Bloodveil-Windows-x64.zip -CompressionLevel Optimal
+
+      - name: Install .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Publish self-contained launcher
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^[vV]', ''
+          dotnet publish launcher/Bloodveil.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$version -o launcher/publish
+          New-Item -ItemType Directory -Force -Path artifacts/launcher | Out-Null
+          Copy-Item launcher/publish/Bloodveil.Launcher.exe artifacts/launcher/Bloodveil.Launcher.exe
+          Copy-Item launcher/install.ps1 artifacts/launcher/Install-BloodveilLauncher.ps1
+          Compress-Archive -Path artifacts/launcher/* -DestinationPath artifacts/BloodveilLauncher-win-x64.zip -CompressionLevel Optimal
+
+      - name: Publish GitHub release and update assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/Bloodveil-Windows-x64.zip
+            artifacts/BloodveilLauncher-win-x64.zip

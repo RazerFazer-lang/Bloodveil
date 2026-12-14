@@ -1,0 +1,163 @@
+<Window x:Class="Bloodveil.Launcher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BLOODVEIL" Width="1180" Height="740" MinWidth="1020" MinHeight="660"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResizeWithGrip"
+        AllowsTransparency="True" Background="Transparent" Loaded="Window_Loaded">
+    <Window.Resources>
+        <Style x:Key="Eyebrow" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Semibold" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="#D58A92" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Semibold" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#D9CCD1" />
+        </Style>
+    </Window.Resources>
+    <Border CornerRadius="18" Background="#0B0910" BorderBrush="#59313B" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="32" ShadowDepth="0" Opacity="0.55" Color="#000000" />
+        </Border.Effect>
+        <Grid ClipToBounds="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="62" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="76" />
+            </Grid.RowDefinitions>
+
+            <Image Grid.RowSpan="3" Source="pack://application:,,,/Assets/menu_cinematic.png"
+                   Stretch="UniformToFill" Opacity="0.82" HorizontalAlignment="Right" />
+            <Border Grid.RowSpan="3">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#E808070B" Offset="0" />
+                        <GradientStop Color="#920A080E" Offset="0.52" />
+                        <GradientStop Color="#3209080D" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border Grid.Row="0" Background="#8509070B" BorderBrush="#36272C" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
+                <Grid Margin="24,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="BLOODVEIL" FontFamily="Georgia" FontSize="20" FontWeight="Bold"
+                                   Foreground="#F3E9E9" />
+                        <TextBlock Text="  /  THE HUNT BEGINS" VerticalAlignment="Center" Margin="8,4,0,0"
+                                   Style="{StaticResource Eyebrow}" Foreground="#8C7A81" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border CornerRadius="10" BorderBrush="#65343D" BorderThickness="1" Background="#47100E14"
+                                Padding="10,5" Margin="0,0,14,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Fill="#C94758" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="FeedStatusLabel" Text="LOKAL" Style="{StaticResource Eyebrow}"
+                                           Foreground="#D7A0A3" />
+                            </StackPanel>
+                        </Border>
+                        <Button Content="⚙" Style="{StaticResource LauncherButton}" Padding="10,5" Click="Settings_Click" ToolTip="Einstellungen" />
+                        <Button Content="—" Style="{StaticResource LauncherButton}" Padding="12,5" Margin="8,0,0,0" Click="Minimize_Click" ToolTip="Minimieren" />
+                        <Button Content="×" Style="{StaticResource LauncherButton}" Padding="11,5" Margin="6,0,0,0" Click="Close_Click" ToolTip="Schließen" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="38,28,34,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.35*" />
+                    <ColumnDefinition Width="0.78*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" MaxWidth="650" Margin="0,0,36,0">
+                    <Border Background="#7A1B1019" BorderBrush="#79505A" BorderThickness="1" CornerRadius="10"
+                            Padding="12,7" HorizontalAlignment="Left" Margin="0,0,0,22">
+                        <TextBlock Text="DARK FANTASY  ·  1–4 JÄGER  ·  LAN-KOOP" Style="{StaticResource Eyebrow}"
+                                   Foreground="#E5B1B6" />
+                    </Border>
+                    <TextBlock Text="DIE NACHT&#xA;GEHÖRT UNS." FontFamily="Georgia" FontSize="54" FontWeight="Bold"
+                               LineHeight="58" Foreground="#F5EEF0" TextWrapping="Wrap" />
+                    <TextBlock Text="Vier Jäger. Eine Kathedrale. Kein Entkommen. Wähle deine Waffe und halte die Blutflut gemeinsam auf." 
+                               FontSize="16" Foreground="#C7BAC0" TextWrapping="Wrap" MaxWidth="530" Margin="0,18,0,26" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="PlayButton" Content="SPIELEN" Style="{StaticResource PrimaryButton}"
+                                MinWidth="190" Click="Play_Click" />
+                        <Button x:Name="PatchNotesButton" Content="LETZTE PATCHNOTES" Style="{StaticResource LauncherButton}"
+                                Margin="12,0,0,0" Click="PatchNotes_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="PlayHintLabel" Text="Dein Spielstand bleibt lokal gespeichert." Foreground="#92858D"
+                               FontSize="12" Margin="2,13,0,0" />
+                </StackPanel>
+
+                <Border Grid.Column="1" VerticalAlignment="Center" Background="#D10A0910" BorderBrush="#59343E"
+                        BorderThickness="1" CornerRadius="14" Padding="20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="DER LETZTE RELEASE" Style="{StaticResource Eyebrow}" />
+                                <TextBlock x:Name="BuildLabel" Text="LOKALER BUILD" FontSize="20" FontFamily="Georgia"
+                                           Foreground="#F0E7E9" Margin="0,5,0,0" />
+                            </StackPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#51262D"
+                                    CornerRadius="8" Padding="9,5">
+                                <TextBlock x:Name="VersionLabel" Text="v0.1.0" FontSize="11" Foreground="#F3DADD" />
+                            </Border>
+                        </Grid>
+                        <Border Height="1" Background="#42303A" Margin="0,0,0,16" />
+                        <TextBlock Text="JÄGERPROFIL" Style="{StaticResource Eyebrow}" />
+                        <TextBlock x:Name="ProfileLabel" Text="Vampirjäger" FontSize="17" Foreground="#F1E8EA" Margin="0,5,0,2" />
+                        <TextBlock x:Name="StatsLabel" Text="Noch keine Runs aufgezeichnet" FontSize="12" Foreground="#A89AA2" />
+                        <Border Height="1" Background="#42303A" Margin="0,16,0,16" />
+                        <Grid>
+                            <TextBlock Text="PATCH NOTES" Style="{StaticResource Eyebrow}" />
+                            <Button Content="ÖFFNEN ↗" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0"
+                                    Foreground="#D8959D" FontSize="10" Padding="0" Cursor="Hand" Click="PatchNotes_Click" />
+                        </Grid>
+                        <TextBlock x:Name="ReleaseTitleLabel" Text="Die Tore sind geschlossen" FontSize="16"
+                                   Foreground="#F0E7E9" Margin="0,9,0,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ReleaseBodyLabel" Text="Prüfe auf Neuigkeiten, Updates und neue Runs." 
+                                   FontSize="12" Foreground="#A89AA2" TextWrapping="Wrap" MaxHeight="110" />
+                        <ProgressBar x:Name="DownloadProgress" Height="4" Margin="0,15,0,8" Minimum="0" Maximum="100"
+                                     Value="0" Visibility="Collapsed" />
+                        <TextBlock x:Name="StatusLabel" Text="Bereit für die nächste Jagd" FontSize="11" Foreground="#C49BA2"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button x:Name="GameUpdateButton" Content="SPIEL UPDATE" Style="{StaticResource LauncherButton}"
+                                    Padding="12,8" Visibility="Collapsed" Click="GameUpdate_Click" />
+                            <Button x:Name="LauncherUpdateButton" Content="LAUNCHER UPDATE" Style="{StaticResource LauncherButton}"
+                                    Padding="12,8" Margin="8,0,0,0" Visibility="Collapsed" Click="LauncherUpdate_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="2" Background="#D408070B" BorderBrush="#36272C" BorderThickness="0,1,0,0">
+                <Grid Margin="26,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="InstallStateLabel" Text="SPIEL NICHT INSTALLIERT" Style="{StaticResource Eyebrow}"
+                                   Foreground="#8F8088" VerticalAlignment="Center" />
+                        <TextBlock Text="  ·  " Foreground="#624F57" VerticalAlignment="Center" />
+                        <TextBlock x:Name="UpdateFeedFooterLabel" Text="UPDATE-FEED NICHT VERKNÜPFT"
+                                   Style="{StaticResource Eyebrow}" Foreground="#8F8088" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="UPDATE PRÜFEN" Style="{StaticResource LauncherButton}" Padding="14,9"
+                                Click="CheckUpdates_Click" />
+                        <Button Content="SPIELORDNER" Style="{StaticResource LauncherButton}" Padding="14,9" Margin="8,0,0,0"
+                                Click="OpenGameFolder_Click" />
+                        <Button Content="SAVE-BACKUP" Style="{StaticResource LauncherButton}" Padding="14,9" Margin="8,0,0,0"
+                                Click="Backup_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
