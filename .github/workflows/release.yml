@@ -22,13 +22,22 @@ jobs:
           include-templates: true
 
       - name: Import project assets
-        run: godot --headless --path . --editor --import --quit
+        shell: pwsh
+        run: |
+          $godot = Get-ChildItem (Join-Path $env:USERPROFILE 'godot') -Filter '*_console.exe' -File -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot console executable was not installed.' }
+          & $godot.FullName --headless --path . --editor --import --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot import failed with exit code $LASTEXITCODE." }
 
       - name: Export Windows game
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build, artifacts | Out-Null
-          godot --headless --path . --export-release "Windows Desktop" build/Bloodveil.exe
+          $godot = Get-ChildItem (Join-Path $env:USERPROFILE 'godot') -Filter '*_console.exe' -File -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot console executable was not installed.' }
+          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/Bloodveil.exe
+          if ($LASTEXITCODE -ne 0) { throw "Godot export failed with exit code $LASTEXITCODE." }
+          if (-not (Test-Path -LiteralPath 'build/Bloodveil.exe')) { throw 'Godot reported success but did not create build/Bloodveil.exe.' }
           Compress-Archive -Path build/Bloodveil.exe -DestinationPath artifacts/Bloodveil-Windows-x64.zip -CompressionLevel Optimal
 
       - name: Install .NET 9
