@@ -9,7 +9,7 @@ extends Node3D
 var _world: HubWorld3D
 var _station_ui: HubStationUI
 var _local_body: CharacterBody3D
-var _local_model: Node3D
+var _local_model: HeroAvatar3D
 var _remote_avatars: Dictionary = {} # peer_id -> Node3D
 var _camera: Camera3D
 var _stations: Array[Dictionary] = []
@@ -23,9 +23,6 @@ var _cam_dist := 15.0
 var _cam_dragging := false
 
 # Hero animation (parts of the exported hero model)
-var _rig: Dictionary = {}
-var _rig_rest: Dictionary = {}
-var _walk_phase := 0.0
 var _facing := 0.0
 
 # Training Dummy
@@ -145,23 +142,21 @@ func _show_toast(text: String) -> void:
 
 # ------------------------------------------------------------- avatars ----
 
-func _make_hero_model(cid: String, sid: String) -> Node3D:
-	var model := HubModels.hero()
-	_apply_avatar_tint(model, cid, sid)
-	return model
+func _make_hero_model(cid: String, sid: String, equipment: Dictionary = {}) -> HeroAvatar3D:
+	var avatar := HeroAvatar3D.new()
+	avatar.setup(cid if CharacterData.is_playable(cid) else CharacterData.DEFAULT_HERO, sid, equipment)
+	return avatar
 
-## Skins and heroes tint the cape (Q44) until the real hero models arrive in phase 4.
-func _apply_avatar_tint(model: Node3D, cid: String, sid: String) -> void:
-	if model == null:
+## Rebuilds the local hero after a hero, skin or equipment change.
+func _refresh_local_avatar() -> void:
+	if _local_body == null:
 		return
-	var cdef := CharacterData.get_char(cid)
-	var tint: Color = (CharacterData.get_skin_tint(sid) * Color(cdef.get("color", Color(0.7, 0.1, 0.12)))).darkened(0.45)
-	for node in model.find_children("*Cape*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = tint
-		mat.roughness = 0.85
-		mi.material_override = mat
+	if _local_model:
+		_local_model.queue_free()
+	var cid := str(SaveManager.data.selected_character)
+	_local_model = _make_hero_model(cid, str(SaveManager.data.selected_skin), SaveManager.get_equipped_items(cid))
+	_local_body.add_child(_local_model)
+	_local_model.snap_facing(_facing)
 
 func _spawn_local_hunter() -> void:
 	_local_body = CharacterBody3D.new()
@@ -175,13 +170,7 @@ func _spawn_local_hunter() -> void:
 	cs.position.y = 0.9
 	_local_body.add_child(cs)
 
-	_local_model = _make_hero_model(str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
-	_local_body.add_child(_local_model)
-	for part in ["Hero_Root", "Hero_Torso", "Hero_LegL", "Hero_LegR", "Hero_ArmL", "Hero_ArmR", "Hero_CapePiv"]:
-		var node := _local_model.find_child(part, true, false) as Node3D
-		if node:
-			_rig[part] = node
-			_rig_rest[part] = node.rotation
+	_refresh_local_avatar()
 
 	var lantern := OmniLight3D.new()
 	lantern.position = Vector3(0, 2.2, 0)
@@ -206,9 +195,9 @@ func _spawn_local_hunter() -> void:
 	_cam_target = _local_body.position
 	_update_camera(1.0)
 
-func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node3D:
+func _make_remote_avatar(p_name: String, cid: String, sid: String, equipment: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
-	var model := _make_hero_model(cid, sid)
+	var model := _make_hero_model(cid, sid, equipment)
 	model.name = "Model"
 	root.add_child(model)
 	var lbl := Label3D.new()
@@ -222,29 +211,18 @@ func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node3D:
 	root.add_child(lbl)
 	return root
 
-func _animate_hero(delta: float, moving: bool) -> void:
-	if moving:
-		_walk_phase += delta * 9.0
-	else:
-		_walk_phase = lerpf(_walk_phase, roundf(_walk_phase / PI) * PI, minf(1.0, delta * 8.0))
-	var s := sin(_walk_phase)
-	var swing := 0.6 if moving else 0.0
-	_pose("Hero_LegL", Vector3(s * swing, 0, 0))
-	_pose("Hero_LegR", Vector3(-s * swing, 0, 0))
-	_pose("Hero_ArmL", Vector3(-s * swing * 0.7, 0, 0))
-	var attack := 0.0
-	if _hub_atk_timer > 0.0:
-		var t := 1.0 - _hub_atk_timer / 0.30
-		attack = sin(t * PI) * 1.8
-	_pose("Hero_ArmR", Vector3(s * swing * 0.5 - attack, 0, attack * 0.3))
-	_pose("Hero_Torso", Vector3(0, 0, -s * swing * 0.12 + attack * 0.25))
-	_pose("Hero_CapePiv", Vector3(-absf(s) * swing * 0.4 - (0.35 if moving else 0.0), 0, 0))
-	if _rig.has("Hero_Root"):
-		(_rig["Hero_Root"] as Node3D).position.y = absf(s) * 0.08 if moving else 0.0
-
-func _pose(part: String, offset: Vector3) -> void:
-	if _rig.has(part):
-		(_rig[part] as Node3D).rotation = _rig_rest[part] + offset
+func _animate_hero(delta: float) -> void:
+	if _local_model:
+		_local_model.snap_facing(_facing)
+		_local_model.update_motion(_local_body.velocity, delta, DASH_SPEED * 0.9, false)
+	# remote heroes animate from how far they moved since the last frame
+	for av in _remote_avatars.values():
+		var model := (av as Node3D).get_node_or_null("Model") as HeroAvatar3D
+		if model == null:
+			continue
+		var prev: Vector3 = av.get_meta("prev_pos", av.position)
+		model.update_motion((av.position - prev) / maxf(delta, 0.001), delta, DASH_SPEED * 0.9, false)
+		av.set_meta("prev_pos", av.position)
 
 # --------------------------------------------------------------- camera ----
 
@@ -309,7 +287,7 @@ func _process(delta: float) -> void:
 		return
 	if _active_modal.visible:
 		_local_body.velocity = Vector3.ZERO
-		_animate_hero(delta, false)
+		_animate_hero(delta)
 		return
 
 	# camera-relative input: "up" walks away from the camera
@@ -319,6 +297,7 @@ func _process(delta: float) -> void:
 		_dash_timer = 0.16
 		_dash_dir = move.normalized() if move.length_squared() > 0.01 else Vector3(sin(_facing), 0, cos(_facing))
 		AudioSynth.play_dash()
+		_local_model.play_dash()
 
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dummy_attack_cd <= 0.0:
 		_dummy_attack_cd = 0.28
@@ -333,11 +312,10 @@ func _process(delta: float) -> void:
 		_local_body.velocity = move * WALK_SPEED
 	if move.length_squared() > 0.01:
 		_facing = lerp_angle(_facing, atan2(move.x, move.z), minf(1.0, delta * 12.0))
-	_local_model.rotation.y = _facing
 	_local_body.velocity.y = 0.0
 	_local_body.move_and_slide()
 	_local_body.position.y = 0.0
-	_animate_hero(delta, move.length_squared() > 0.01)
+	_animate_hero(delta)
 
 	# Check nearby station
 	var near: Dictionary = {}
@@ -478,7 +456,8 @@ func _test_attack_dummy() -> void:
 	aim.y = 0.0
 	if aim.length_squared() > 0.01:
 		_facing = atan2(aim.x, aim.z)
-	AudioSynth.play_weapon("crimson_scythe")
+	_local_model.play_attack(_facing)
+	AudioSynth.play_weapon(str(CharacterData.get_char(str(SaveManager.data.selected_character)).get("start_weapon", "knight_sword")))
 	var dir := Vector3(sin(_facing), 0, cos(_facing))
 	var slash := Sprite3D.new()
 	slash.texture = SpriteFactory.vfx_scythe_slash
@@ -551,9 +530,9 @@ func _rpc_hub_pos(pid: int, pos: Vector2, yaw: float) -> void:
 	if _remote_avatars.has(pid):
 		var av: Node3D = _remote_avatars[pid]
 		av.position = av.position.lerp(Vector3(pos.x, 0.0, pos.y), 0.5)
-		var model := av.get_node_or_null("Model") as Node3D
+		var model := av.get_node_or_null("Model") as HeroAvatar3D
 		if model:
-			model.rotation.y = lerp_angle(model.rotation.y, yaw, 0.5)
+			model.face_towards(yaw, 0.04)
 
 func _on_lobby_updated() -> void:
 	var count := maxi(1, NetworkManager.players.size())
@@ -575,7 +554,7 @@ func _on_lobby_updated() -> void:
 			continue
 		if not _remote_avatars.has(pid):
 			var info: Dictionary = NetworkManager.players[pid]
-			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", CharacterData.DEFAULT_HERO)), str(info.get("skin", "default")))
+			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", CharacterData.DEFAULT_HERO)), str(info.get("skin", "default")), info.get("equipment", {}) as Dictionary)
 			av.position = _world.spawn_point + Vector3(randf_range(-1.2, 1.2), 0, 0.6)
 			_world.add_child(av)
 			_remote_avatars[pid] = av
@@ -1279,7 +1258,7 @@ func _fill_crypt_ui() -> void:
 			SaveManager.data.selected_character = char_key
 			SaveManager.save_current()
 			NetworkManager.update_local_profile()
-			_apply_avatar_tint(_local_model, char_key, str(SaveManager.data.selected_skin))
+			_refresh_local_avatar()
 			_open_station("crypt")
 		)
 		grid.add_child(card)
@@ -1307,7 +1286,7 @@ func _fill_crypt_ui() -> void:
 			SaveManager.data.selected_skin = skin_id
 			SaveManager.save_current()
 			NetworkManager.update_local_profile()
-			_apply_avatar_tint(_local_model, str(SaveManager.data.selected_character), skin_id)
+			_refresh_local_avatar()
 			_open_station("crypt")
 		)
 		s_row.add_child(skin_button)
@@ -1378,6 +1357,7 @@ func _fill_inventory_ui() -> void:
 			unequip_button.pressed.connect(func():
 				SaveManager.unequip_inventory_slot(hero_id, slot_id)
 				NetworkManager.update_local_profile()
+				_refresh_local_avatar()
 				_open_station("inventory")
 			)
 			row.add_child(unequip_button)
@@ -1424,6 +1404,7 @@ func _fill_inventory_ui() -> void:
 			equip_button.pressed.connect(func():
 				SaveManager.equip_inventory_item(hero_id, item_index)
 				NetworkManager.update_local_profile()
+				_refresh_local_avatar()
 				_open_station("inventory")
 			)
 			item_row.add_child(equip_button)
