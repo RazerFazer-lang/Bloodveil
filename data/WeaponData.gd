@@ -1,6 +1,6 @@
 class_name WeaponData
 extends RefCounted
-## Full 6-Weapon + 6-Passive + 6-Evolution + 6-Element Catalog with Rarity Tiers!
+## Full weapon, passive, evolution and elemental catalog with rarity tiers!
 
 enum Rarity { COMMON, RARE, EPIC, LEGENDARY }
 
@@ -34,6 +34,7 @@ const FORGE := {
 	"lightning_storm": {"level": 6, "shards": 10},
 	"plague_flask": {"level": 8, "shards": 13},
 	"bone_minions": {"level": 10, "shards": 16},
+	"seraphic_bell": {"level": 4, "shards": 8},
 }
 
 # 6 Passives paired with Weapons for Evolutions!
@@ -45,6 +46,9 @@ const PASSIVES := {
 	"pyro_tome": {"id": "pyro_tome", "name": "Feuer-Grimoire", "desc": "+12% Crit-Chance & Overkill-Kraft", "evolves": "hellfire_nova"},
 	"storm_amulet": {"id": "storm_amulet", "name": "Sturm-Amulett", "desc": "+25 Max HP & +10% Glück", "evolves": "lightning_storm"},
 	"thorn_quiver": {"id": "thorn_quiver", "name": "Dornenköcher", "desc": "+15% Projektilschaden & +1 Durchschlag", "evolves": "moonbow"},
+	"healing_aura": {"id": "healing_aura", "name": "Heilkreis", "desc": "+0,8 Heilung pro Sekunde und +28 Reichweite für die Aura", "evolves": "seraphic_bell", "healer_only": true},
+	"sanctuary": {"id": "sanctuary", "name": "Sanktum", "desc": "Verringert den erlittenen Schaden und erweitert die Heilzone", "evolves": "", "healer_only": true},
+	"soul_conduit": {"id": "soul_conduit", "name": "Seelenband", "desc": "Beschleunigt Wiederbelebungen und verstärkt Gruppenheilung", "evolves": "", "healer_only": true},
 }
 
 const EVOLUTIONS := {
@@ -55,6 +59,7 @@ const EVOLUTIONS := {
 	"hellfire_nova": {"passive": "pyro_tome", "evo_name": "APOKALYPSE-INFERNO", "desc": "Doppelte Feuer-Schockwellen – löst sofort Blut+Feuer Explosionen aus!"},
 	"lightning_storm": {"passive": "storm_amulet", "evo_name": "ZORN DER GÖTTER", "desc": "Dauer-Kettenblitze, die vereiste Gegner massiv Zerschmettern!"},
 	"moonbow": {"passive": "thorn_quiver", "evo_name": "MONDLICHT-SALVE", "desc": "Ein Fächer aus durchschlagenden Mondpfeilen markiert Gegner mit Fluch!"},
+	"seraphic_bell": {"passive": "healing_aura", "evo_name": "GLOCKE DES ERLÖSERS", "desc": "Ein heiliger Klang heilt die Gruppe weit über den Sanktumkreis hinaus."},
 }
 
 static func get_all_weapons() -> Dictionary:
@@ -122,6 +127,13 @@ static func get_all_weapons() -> Dictionary:
 			"damage": 22.0, "cooldown": 1.35, "area": 1.0, "count": 2, "pierce": 2, "bleed_stacks": 1, "crit_bonus": 0.10,
 			"color": Color(0.75, 0.42, 1.0),
 		},
+		"seraphic_bell": {
+			"id": "seraphic_bell", "name": "Seraphen-Glocke", "category": "zone", "element": "holy",
+			"desc": "Schickt alle paar Sekunden einen heilenden Klang durch den Kreis und verwundet nahe Untote.", "evo_hint": "Evo mit: Heilkreis",
+			"level": 0, "max_level": 8, "evolved": false,
+			"damage": 18.0, "heal": 12.0, "cooldown": 5.2, "area": 1.0, "count": 1, "bleed_stacks": 0, "crit_bonus": 0.04,
+			"color": Color(0.72, 1.0, 0.75),
+		},
 	}
 
 static func get_available_evolution(player: Node) -> String:
@@ -176,18 +188,20 @@ static func generate_upgrade_choices(player: Node, banned_ids: Array[String], co
 	for pid in PASSIVES.keys():
 		if ("p_" + pid) in banned_ids:
 			continue
+		var pdef: Dictionary = PASSIVES[pid]
+		if bool(pdef.get("healer_only", false)) and str(player.char_id) != "crimson_cleric":
+			continue
 		var cur_lvl := int(player.passives.get(pid, 0))
 		if cur_lvl == 0 and owned_passives >= 6:
 			continue
 		if cur_lvl < 5:
-			var pdef: Dictionary = PASSIVES[pid]
 			var rarity := roll_rarity(player.luck)
 			var mult: float = RARITY_MULT[rarity]
 			var evo_w_name := str(player.weapons[pdef.evolves].name) if player.weapons.has(pdef.evolves) else ""
 			pool.append({
 				"id": "p_" + pid, "type": "passive", "passive_id": pid, "rarity": rarity,
 				"title": str(pdef.name) + " Lv." + str(cur_lvl + 1),
-				"desc": str(pdef.desc) + "\n[Evolution für: " + evo_w_name + "]",
+				"desc": str(pdef.desc) + ("\n[Evolution für: " + evo_w_name + "]" if not evo_w_name.is_empty() else ""),
 				"mult": mult,
 			})
 

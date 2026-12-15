@@ -81,7 +81,7 @@ func unlock(id: String) -> void:
 	if entry.is_empty():
 		return
 	SaveManager.data.achievements[id] = true
-	SaveManager.add_gold(int(entry.gold))
+	SaveManager.add_gold(int(entry.gold), "Erfolg: " + str(entry.title))
 	var unl: String = str(entry.unlock)
 	if unl.begins_with("char:"):
 		var cid := unl.substr(5)

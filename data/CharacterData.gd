@@ -59,7 +59,7 @@ const CHARACTERS := {
 	},
 	"crimson_cleric": {
 		"id": "crimson_cleric", "name": "Blut-Kleriker", "role": "Koop-Heiler / Team-Aura",
-		"start_weapon": "soul_orbitals", "passive": "Heilt nahe Teammates & 2x schnellerer Grabstein-Revive!",
+		"start_weapon": "seraphic_bell", "passive": "Heilt nahe Teammates & 2x schnellerer Grabstein-Revive!",
 		"hp": 140.0, "speed": 156.0, "armor": 4.0, "blood_mult": 1.10, "crit": 0.10, "team_heal": 3.5,
 		"color": Color(1.0, 0.62, 0.78), "lore": "Hält jede Koop-Gruppe selbst im Blutmond am Leben."
 	},

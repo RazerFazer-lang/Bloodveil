@@ -55,12 +55,12 @@ def cube(name, loc, size, mat, bevel=0.0):
     if bevel > 0.0:
         mod = obj.modifiers.new("Worn stone edges", "BEVEL")
         mod.width = bevel
-        mod.segments = 3
+        mod.segments = 6
         obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
     return obj
 
 
-def cylinder(name, loc, radius, depth, mat, vertices=24, rotation=None):
+def cylinder(name, loc, radius, depth, mat, vertices=48, rotation=None):
     bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=loc)
     obj = bpy.context.object
     obj.name = name
@@ -78,6 +78,8 @@ def ico(name, loc, scale, mat, subdivisions=2):
     obj.name = name
     obj.scale = scale
     use_mat(obj, mat)
+    for face in obj.data.polygons:
+        face.use_smooth = True
     return obj
 
 
@@ -156,7 +158,7 @@ def build_scene():
     clear_scene()
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 96
+    scene.cycles.samples = 144
     scene.cycles.use_denoising = True
     scene.render.resolution_x = 1920
     scene.render.resolution_y = 1080
@@ -181,6 +183,23 @@ def build_scene():
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.filepath = IMAGE_PATH
 
+    # A thin volumetric layer catches the moonbeams and softens distant stone.
+    haze_mat = bpy.data.materials.new("Nave haze | moonlit particulate")
+    haze_mat.use_nodes = True
+    haze_mat.node_tree.nodes.clear()
+    haze_out = haze_mat.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    haze_volume = haze_mat.node_tree.nodes.new("ShaderNodeVolumePrincipled")
+    haze_volume.inputs["Color"].default_value = (0.25, 0.28, 0.4, 1.0)
+    haze_volume.inputs["Density"].default_value = 0.006
+    haze_volume.inputs["Anisotropy"].default_value = 0.25
+    haze_mat.node_tree.links.new(haze_volume.outputs["Volume"], haze_out.inputs["Volume"])
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(5.0, -0.8, 3.2))
+    haze = bpy.context.object
+    haze.name = "Thin moonlit nave haze"
+    haze.dimensions = (20.0, 20.0, 7.0)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    haze.data.materials.append(haze_mat)
+
     stone = material("Basalt | rain worn", (0.055, 0.06, 0.085), 0.18, 0.82)
     stone_dark = material("Basalt | deep shadow", (0.018, 0.021, 0.036), 0.08, 0.93)
     stone_edge = material("Basalt | cut edges", (0.12, 0.105, 0.13), 0.32, 0.44)
@@ -197,6 +216,9 @@ def build_scene():
     ground_mat = material("Wet flagstones", (0.034, 0.037, 0.052), 0.22, 0.32)
     add_material_noise(stone, 5.0, 4.0, 0.72, 0.18, 0.065)
     add_material_noise(ground_mat, 13.0, 2.5, 0.68, 0.15, 0.025)
+    add_material_noise(leather, 28.0, 3.0, 0.74, 0.18, 0.028)
+    add_material_noise(cloth, 38.0, 3.0, 0.8, 0.22, 0.02)
+    add_material_noise(iron, 42.0, 2.0, 0.72, 0.12, 0.012)
 
     # A long, quiet left side gives the game title and menu room to breathe.
     cube("Cathedral floor", (1.0, 0.0, -0.42), (28.0, 38.0, 0.75), ground_mat, 0.08)
@@ -253,21 +275,41 @@ def build_scene():
     cylinder("Hunter boots", (hx + 0.16, hy, 0.22), 0.13, 0.43, leather, 12, (-0.05, 0.0, 0.08))
     cylinder("Hunter greaves", (hx - 0.17, hy, 0.7), 0.12, 0.58, pale, 12)
     cylinder("Hunter greaves", (hx + 0.16, hy, 0.7), 0.12, 0.58, pale, 12)
-    ico("Hunter torso", (hx, hy, 1.48), (0.42, 0.28, 0.68), cloth, 2)
-    ico("Hunter shoulder plate", (hx - 0.28, hy - 0.02, 1.75), (0.28, 0.31, 0.23), pale, 2)
-    ico("Hunter shoulder plate", (hx + 0.28, hy - 0.02, 1.75), (0.28, 0.31, 0.23), pale, 2)
-    ico("Hunter head", (hx, hy, 2.25), (0.27, 0.25, 0.31), skin, 2)
-    # Hood: a tapered dark silhouette, pointed at the back.
-    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.32, radius2=0.06, depth=0.58, location=(hx, hy + 0.08, 2.43))
-    use_mat(bpy.context.object, cloth)
-    bpy.context.object.name = "Hunter hood"
+    ico("Hunter torso", (hx, hy, 1.48), (0.38, 0.27, 0.65), cloth, 5)
+    ico("Hunter breastplate", (hx, hy - 0.19, 1.57), (0.31, 0.12, 0.38), iron, 4)
+    ico("Hunter shoulder plate", (hx - 0.3, hy - 0.03, 1.77), (0.27, 0.31, 0.22), pale, 4)
+    ico("Hunter shoulder plate", (hx + 0.3, hy - 0.03, 1.77), (0.27, 0.31, 0.22), pale, 4)
+    ico("Hunter head", (hx, hy - 0.02, 2.24), (0.235, 0.23, 0.29), skin, 5)
+    ico("Hunter collar", (hx, hy - 0.02, 2.02), (0.34, 0.27, 0.16), leather, 4)
+    # Tailored cowl and layered armor catch thin red and blue edge light.
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.31, radius2=0.1, depth=0.53, location=(hx, hy + 0.05, 2.46))
+    hood = bpy.context.object
+    hood.name = "Tailored hunter hood"
+    hood_bevel = hood.modifiers.new("Soft cloth edge", "BEVEL")
+    hood_bevel.width = 0.055
+    hood_bevel.segments = 4
+    hood.modifiers.new("Weighted hood normals", "WEIGHTED_NORMAL")
+    use_mat(hood, cloth)
+    cylinder("Hunter upper arm | left", (hx - 0.46, hy, 1.48), 0.12, 0.54, cloth, 32, (0.0, 0.12, -0.38))
+    cylinder("Hunter upper arm | right", (hx + 0.46, hy, 1.46), 0.12, 0.52, leather, 32, (0.0, -0.1, 0.36))
+    cylinder("Hunter bracer | left", (hx - 0.56, hy - 0.01, 1.18), 0.13, 0.25, pale, 32, (0.0, 0.12, -0.38))
+    cylinder("Hunter bracer | right", (hx + 0.56, hy - 0.03, 1.18), 0.13, 0.25, iron, 32, (0.0, -0.1, 0.36))
+    curve("Crossed harness", [(hx - 0.22, hy - 0.31, 1.84), (hx - 0.08, hy - 0.33, 1.55), (hx + 0.12, hy - 0.31, 1.31)], 0.037, leather)
+    curve("Harness buckle", [(hx - 0.04, hy - 0.35, 1.56), (hx + 0.08, hy - 0.35, 1.56)], 0.018, pale)
+    for z in (0.49, 0.74, 1.0):
+        cylinder("Greave fastening", (hx + 0.16, hy - 0.02, z), 0.133, 0.045, leather, 32)
     # Torn cloak, assembled as a physical mesh rather than a painted cutout.
     cape_vertices = [(hx - 0.22, hy + 0.15, 1.92), (hx + 0.22, hy + 0.15, 1.92), (hx + 0.58, hy + 0.48, 0.18), (hx + 0.1, hy + 0.49, 0.42), (hx - 0.46, hy + 0.48, 0.12)]
     polygon_mesh("Hunter torn cloak", cape_vertices, [(0, 1, 2, 3, 4)], cloth)
-    # Scythe silhouette with a curved black-steel blade and a warm edge.
+    # Scythe with a forged crescent blade, metal spine, and a narrow blood edge.
     cylinder("Scythe haft", (hx + 0.67, hy - 0.04, 1.68), 0.047, 2.65, iron, 12, (0.0, -0.16, 0.03))
-    curve("Scythe blade", [(hx + 0.56, hy - 0.05, 2.9), (hx + 0.15, hy - 0.05, 3.22), (hx - 0.34, hy - 0.05, 3.28), (hx - 0.74, hy - 0.05, 3.03)], 0.075, pale)
-    curve("Scythe edge glow", [(hx - 0.74, hy - 0.065, 3.03), (hx - 0.47, hy - 0.065, 3.13), (hx - 0.12, hy - 0.065, 3.18)], 0.018, glass_red)
+    blade_y = hy - 0.08
+    polygon_mesh("Forged scythe crescent", [
+        (hx + 0.68, blade_y, 2.83), (hx + 0.32, blade_y, 3.12), (hx - 0.08, blade_y, 3.26),
+        (hx - 0.45, blade_y, 3.21), (hx - 0.77, blade_y, 3.02), (hx - 0.58, blade_y - 0.015, 3.13),
+        (hx - 0.32, blade_y - 0.015, 3.2), (hx + 0.02, blade_y - 0.015, 3.14), (hx + 0.38, blade_y - 0.015, 2.94),
+    ], [(0, 1, 2, 3, 4, 5, 6, 7, 8)], pale)
+    curve("Scythe blood edge", [(hx - 0.77, blade_y - 0.025, 3.02), (hx - 0.48, blade_y - 0.025, 3.13), (hx - 0.12, blade_y - 0.025, 3.19), (hx + 0.18, blade_y - 0.025, 3.11)], 0.013, glass_red)
 
     # Sparse sparks catch the light; a soft floor haze avoids the sterile studio look.
     for i in range(54):

@@ -142,6 +142,6 @@ func _process(delta: float) -> void:
 					# Hidden cache: the first roll in a broken urn may contain equipment.
 					_main.spawn_equipment_pickup(global_position, EquipmentData.roll_item(_main.player.luck, false))
 				else:
-					SaveManager.add_gold(15)
+					SaveManager.add_gold(15, "Geheimes Urnenversteck")
 					GameEvents.gold_gained.emit(15)
 				queue_free()

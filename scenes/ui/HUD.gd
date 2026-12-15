@@ -16,6 +16,7 @@ var _stamina_bar: ProgressBar
 var _dash_label: Label
 var _aim_label: Label
 var _weapons_box: HBoxContainer
+var _passives_box: HBoxContainer
 var _coop_box: VBoxContainer
 
 var _combo_panel: VBoxContainer
@@ -142,11 +143,43 @@ func _build_ui() -> void:
 	_aim_label.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
 	hint_row.add_child(_aim_label)
 
-	_weapons_box = HBoxContainer.new()
-	left_box.add_child(_weapons_box)
-
 	_coop_box = VBoxContainer.new()
 	left_box.add_child(_coop_box)
+
+	# Bottom skill bar: active weapons and passives remain visible during late-run chaos.
+	var skill_panel := PanelContainer.new()
+	skill_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	skill_panel.position = Vector2(-410, -116)
+	skill_panel.custom_minimum_size = Vector2(820, 104)
+	skill_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.018, 0.016, 0.026, 0.88), 1, 12))
+	add_child(skill_panel)
+	var skill_row := HBoxContainer.new()
+	skill_row.add_theme_constant_override("separation", 14)
+	skill_panel.add_child(skill_row)
+	var active_group := VBoxContainer.new()
+	active_group.add_theme_constant_override("separation", 3)
+	skill_row.add_child(active_group)
+	var active_heading := Label.new()
+	active_heading.text = "AKTIVE WAFFEN"
+	active_heading.add_theme_font_size_override("font_size", 9)
+	active_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	active_group.add_child(active_heading)
+	_weapons_box = HBoxContainer.new()
+	_weapons_box.add_theme_constant_override("separation", 5)
+	active_group.add_child(_weapons_box)
+	var divider := VSeparator.new()
+	skill_row.add_child(divider)
+	var passive_group := VBoxContainer.new()
+	passive_group.add_theme_constant_override("separation", 3)
+	skill_row.add_child(passive_group)
+	var passive_heading := Label.new()
+	passive_heading.text = "PASSIVE RELIKTE"
+	passive_heading.add_theme_font_size_override("font_size", 9)
+	passive_heading.add_theme_color_override("font_color", Color(0.67, 0.75, 0.93))
+	passive_group.add_child(passive_heading)
+	_passives_box = HBoxContainer.new()
+	_passives_box.add_theme_constant_override("separation", 5)
+	passive_group.add_child(_passives_box)
 
 	# Top-Right: Minimap
 	_minimap = MinimapControl.new()
@@ -183,7 +216,7 @@ func _build_ui() -> void:
 	# Bottom Center: Boss HP Bar
 	_boss_box = VBoxContainer.new()
 	_boss_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_boss_box.position = Vector2(-280, -70)
+	_boss_box.position = Vector2(-280, -218)
 	_boss_box.custom_minimum_size = Vector2(560, 52)
 	_boss_box.visible = false
 	add_child(_boss_box)
@@ -351,20 +384,61 @@ func _refresh_weapon_badges() -> void:
 	for wid in _player.weapons.keys():
 		var w: Dictionary = _player.weapons[wid]
 		sig += "%s:%d:%s|" % [wid, int(w.level), str(bool(w.evolved))]
+	for pid in _player.passives.keys():
+		sig += "p:%s:%d|" % [pid, int(_player.passives[pid])]
 	if sig == _last_weapons_sig:
 		return
 	_last_weapons_sig = sig
 	for c in _weapons_box.get_children():
 		c.queue_free()
+	for c in _passives_box.get_children():
+		c.queue_free()
 	for wid in _player.weapons.keys():
 		var w: Dictionary = _player.weapons[wid]
 		if int(w.level) <= 0:
 			continue
-		var lbl := Label.new()
-		lbl.text = "[%s%s]" % [str(w.name), " ★EVO" if bool(w.evolved) else " Lv.%d" % int(w.level)]
-		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.25) if bool(w.evolved) else Color(w.color))
-		_weapons_box.add_child(lbl)
+		var level_text := "EVO" if bool(w.evolved) else "Lv.%d" % int(w.level)
+		_weapons_box.add_child(_make_skill_slot(str(wid), level_text, Color(w.color), "%s · %s" % [str(w.name), level_text]))
+	for passive_id in WeaponData.PASSIVES.keys():
+		var level := int(_player.passives.get(passive_id, 0))
+		if level <= 0:
+			continue
+		var passive: Dictionary = WeaponData.PASSIVES[passive_id]
+		_passives_box.add_child(_make_skill_slot(str(passive_id), "Lv.%d" % level, Color(0.7, 0.78, 0.96), "%s · %s · Stufe %d" % [str(passive.name), str(passive.desc), level]))
+
+func _make_skill_slot(ability_id: String, badge_text: String, tint: Color, tooltip: String) -> Control:
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(48, 52)
+	slot.tooltip_text = tooltip
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(46, 46)
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color(0.045, 0.038, 0.06, 0.98)
+	frame_style.border_color = tint.darkened(0.18)
+	frame_style.set_border_width_all(1)
+	frame_style.set_corner_radius_all(7)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	slot.add_child(frame)
+	var icon := TextureRect.new()
+	icon.position = Vector2(4, 4)
+	icon.size = Vector2(38, 38)
+	icon.texture = SpriteFactory.get_ability_icon(ability_id)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(icon)
+	var badge := Label.new()
+	badge.position = Vector2(0, 35)
+	badge.size = Vector2(47, 15)
+	badge.text = badge_text
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	badge.add_theme_font_size_override("font_size", 8)
+	badge.add_theme_color_override("font_color", Color(1.0, 0.92, 0.8))
+	badge.add_theme_constant_override("outline_size", 3)
+	badge.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.03, 0.95))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(badge)
+	return slot
 
 func _refresh_coop_box() -> void:
 	if _main.remote_players.is_empty():

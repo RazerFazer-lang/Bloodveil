@@ -242,15 +242,6 @@ func _spawn_players() -> void:
 	fade.offsets = PackedFloat32Array([0.0, 0.12, 0.72, 1.0])
 	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.65), Color(1, 1, 1, 0)])
 	weather_particles.color_ramp = fade
-	if not is_rain:
-		var particle_scale := Curve.new()
-		particle_scale.add_point(Vector2(0.0, 0.18))
-		particle_scale.add_point(Vector2(0.24, 0.9))
-		particle_scale.add_point(Vector2(0.72, 0.72))
-		particle_scale.add_point(Vector2(1.0, 0.06))
-		var particle_scale_texture := CurveTexture.new()
-		particle_scale_texture.curve = particle_scale
-		weather_particles.scale_curve = particle_scale_texture
 	weather_particles.particle_flag_align_y = is_rain
 	weather_particles.color = Color(biome_def.ash_color)
 	weather_particles.z_index = 25
@@ -544,6 +535,18 @@ func trigger_zone_attack(pos: Vector2, radius: float, dmg: float, elem: String, 
 		spawn_3d_vfx("hellfire_nova", pos, radius, Color(1.35, 1.05, 0.95), 0.42)
 	elif elem == "lightning":
 		spawn_3d_vfx("lightning_strike", pos + Vector2(0, -36), radius * 1.45, Color(1.45, 1.22, 0.42), 0.30)
+	elif elem == "holy":
+		var pulse := Sprite2D.new()
+		pulse.texture = SpriteFactory.tex_light_radial
+		pulse.global_position = pos
+		pulse.modulate = Color(0.42, 1.0, 0.7, 0.52)
+		pulse.scale = Vector2(0.25, 0.25)
+		pulse.z_index = 14
+		add_child(pulse)
+		var pulse_tween := create_tween().set_parallel(true)
+		pulse_tween.tween_property(pulse, "scale", Vector2.ONE * (radius * 2.0 / 256.0), 0.48)
+		pulse_tween.tween_property(pulse, "modulate:a", 0.0, 0.48)
+		pulse_tween.chain().tween_callback(pulse.queue_free)
 	else:
 		spawn_3d_vfx("blood_explosion", pos, radius, col * 1.3, 0.38)
 	for e in get_enemies_in_radius(pos, radius):
@@ -551,6 +554,13 @@ func trigger_zone_attack(pos: Vector2, radius: float, dmg: float, elem: String, 
 		var fd: float = dmg * (player.crit_mult if is_c else 1.0)
 		e.take_damage(fd, (e.global_position - pos).normalized(), elem, is_c, 0, player.blood_damage_mult, aid)
 		player.heal_from_lifesteal(fd)
+
+func trigger_healing_pulse(pos: Vector2, radius: float, heal_amount: float, dmg: float, aid: int) -> void:
+	for ally in get_all_players():
+		if not ally.is_downed and ally.global_position.distance_to(pos) <= radius:
+			ally.restore_health(heal_amount)
+	trigger_zone_attack(pos, radius, dmg, "holy", 0.04, aid, Color(0.42, 1.0, 0.7))
+	AudioSynth.play_pickup("health")
 
 func spawn_pickup(pos: Vector2, kind: String, val: int) -> void:
 	var pk := pickup_pool[_pickup_idx]
@@ -602,7 +612,7 @@ func _on_enemy_killed(pos: Vector2, is_elite: bool, is_boss: bool, _overkill: fl
 	total_kills += 1
 	SaveManager.add_profile_xp(8 + (12 if is_elite else 0) + (100 if is_boss else 0))
 	if is_elite:
-		SaveManager.add_blood_shards(1)
+		SaveManager.add_blood_shards(1, "Elite-Gegner")
 	spawn_pickup(pos, "blood_crystal" if is_elite else "xp", xp_val)
 	if is_boss or (is_elite and randf() < 0.32):
 		spawn_equipment_pickup(pos + Vector2(randf_range(-18.0, 18.0), -12.0), EquipmentData.roll_item(player.luck, is_boss))
@@ -622,8 +632,8 @@ func _on_boss_defeated(b_name: String) -> void:
 		var diff_id := str(NetworkManager.run_config.get("difficulty", "normal"))
 		if diff_id == "nightmare" or diff_id == "bloodmoon":
 			AchievementManager.unlock("win_nightmare")
-		SaveManager.add_gold(int(200 * float(diff_def.gold_mult)))
-		SaveManager.add_blood_shards(8)
+		SaveManager.add_gold(int(200 * float(diff_def.gold_mult)), "Weltboss: " + str(b_name))
+		SaveManager.add_blood_shards(8, "Weltboss: " + str(b_name))
 		SaveManager.add_profile_xp(180)
 		SaveManager.save_current()
 		end_run_with_victory()

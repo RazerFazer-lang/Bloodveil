@@ -6,6 +6,7 @@ var tex_menu_bg: Texture2D
 var tex_training_dummy: Texture2D
 var biome_key_arts: Dictionary = {}
 var biome_particle_textures: Dictionary = {}
+var ability_icons: Dictionary = {}
 
 # 8 Blender 5.2 3D Animated Character & Enemy 6x2 SpriteSheets (Row 0 = Walk/Fly, Row 1 = Attack/Cast)!
 var sheet_hero: Texture2D
@@ -178,6 +179,28 @@ func _ready() -> void:
 		"phoenix": _load_png("res://assets/blender_renders/aura_phoenix.png"),
 		"worldroot": _load_png("res://assets/blender_renders/aura_worldroot.png"),
 	}
+	ability_icons = {
+		"crimson_scythe": tex_scythe_icon,
+		"blood_daggers": tex_dagger,
+		"soul_orbitals": tex_soul_blade,
+		"frost_crossbow": tex_frost_bolt,
+		"moonbow": tex_moon_bow,
+		"hellfire_nova": _strip_frame(vfx_hellfire_nova, 8, 2),
+		"lightning_storm": _strip_frame(vfx_lightning_strike, 6),
+		"plague_flask": tex_plague_flask,
+		"bone_minions": tex_bone_skull,
+		"seraphic_bell": loot_icons["loot_chalice"],
+		"blood_heart": loot_icons["loot_moss_heart"],
+		"shadow_boots": loot_icons["loot_boots"],
+		"soul_lantern": loot_icons["loot_lantern"],
+		"frost_rune": loot_icons["loot_ring"],
+		"pyro_tome": loot_icons["loot_chalice"],
+		"storm_amulet": loot_icons["loot_pendant"],
+		"thorn_quiver": loot_icons["loot_worldroot"],
+		"healing_aura": loot_icons["loot_worldroot"],
+		"sanctuary": loot_icons["loot_chalice"],
+		"soul_conduit": loot_icons["loot_lantern"],
+	}
 
 	for i in range(4):
 		tex_blood_splat.append(_make_blood_splat_texture(i * 1337 + 42))
@@ -209,11 +232,23 @@ func get_biome_key_art(biome_id: String) -> Texture2D:
 func get_biome_particle(particle_id: String) -> Texture2D:
 	return biome_particle_textures.get(particle_id, tex_particle_dot)
 
+func get_ability_icon(ability_id: String) -> Texture2D:
+	return ability_icons.get(ability_id, tex_particle_dot)
+
 func get_loot_icon(icon_id: String) -> Texture2D:
 	return loot_icons.get(icon_id, loot_icons.get("loot_charm"))
 
 func get_gear_aura(style_id: String) -> Texture2D:
 	return gear_aura_arts.get(style_id, null)
+
+func _strip_frame(texture: Texture2D, frame_count: int, frame_index: int = 0) -> Texture2D:
+	if not texture or frame_count <= 0:
+		return tex_particle_dot
+	var frame := AtlasTexture.new()
+	frame.atlas = texture
+	var frame_width := texture.get_width() / float(frame_count)
+	frame.region = Rect2(frame_width * clampi(frame_index, 0, frame_count - 1), 0, frame_width, texture.get_height())
+	return frame
 
 func _create_img(w: int, h: int) -> Image:
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)

@@ -65,7 +65,7 @@ func _on_chest_opened(tier: int) -> void:
 	_title.text = "★ BOSS-TRUHE (%dx JACKPOT!) ★" % rolls if rolls >= 3 else "★ BOSS-TRUHE GEÖFFNET! ★"
 
 	var gold_reward := 45 * rolls
-	SaveManager.add_gold(gold_reward)
+	SaveManager.add_gold(gold_reward, "Boss-Truhe")
 	GameEvents.gold_gained.emit(gold_reward)
 	_add_loot_row("+%d Gold & Blutkristalle!" % gold_reward, Color(1.0, 0.84, 0.25))
 	var equipment := EquipmentData.roll_item(_player.luck, true)

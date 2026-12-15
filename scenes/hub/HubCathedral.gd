@@ -64,6 +64,8 @@ func _ready() -> void:
 	_spawn_local_hunter()
 	_build_hub_ui()
 	NetworkManager.lobby_updated.connect(_on_lobby_updated)
+	GameEvents.wallet_updated.connect(_refresh_wallet_button)
+	_refresh_wallet_button()
 	GameEvents.character_unlocked.connect(func(character_id: String):
 		var unlocked_name := str(CharacterData.get_char(character_id).get("name", character_id))
 		_prompt_lbl.text = "NEUER JÄGER FREIGESCHALTET  ·  %s  ·  Besuche die Heldenkrypta" % unlocked_name.to_upper()
@@ -489,8 +491,6 @@ func _build_hub_ui() -> void:
 	scroll.add_child(_modal_content)
 
 func _process(delta: float) -> void:
-	_gold_lbl.text = "✦ %d   ·   ◈ %d" % [int(SaveManager.data.gold), int(SaveManager.data.get("blood_shards", 0))]
-
 	# Flicker Cathedral Torches
 	var t := Time.get_ticks_msec() * 0.008
 	for i in range(_torches.size()):
@@ -572,6 +572,10 @@ func _process(delta: float) -> void:
 		if _sync_timer <= 0.0:
 			_sync_timer = 0.05
 			_rpc_hub_pos.rpc(NetworkManager.get_local_id(), _local_body.global_position, _local_sprite.flip_h)
+
+func _refresh_wallet_button() -> void:
+	if is_instance_valid(_gold_lbl):
+		_gold_lbl.text = "✦ %d   ·   ◈ %d" % [int(SaveManager.data.gold), int(SaveManager.data.get("blood_shards", 0))]
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _active_modal.visible:
@@ -757,6 +761,8 @@ func _fill_portal_ui() -> void:
 	detail_stack.add_child(detail_title)
 	detail_meta.add_theme_font_size_override("font_size", 11)
 	detail_meta.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	detail_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_meta.custom_minimum_size.y = 28
 	detail_stack.add_child(detail_meta)
 	detail_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -830,14 +836,14 @@ func _fill_portal_ui() -> void:
 
 func _make_biome_card(biome_id: String, definition: Dictionary, unlocked: bool, selected: bool) -> Button:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(198, 132)
+	card.custom_minimum_size = Vector2(198, 154)
 	card.size_flags_horizontal = Control.SIZE_FILL
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
 	card.tooltip_text = str(definition.get("long_desc", definition.desc)) if unlocked else "Wird ab Profilstufe %d freigeschaltet" % int(definition.get("unlock_level", 1))
 	_style_biome_card(card, selected)
 	var art := TextureRect.new()
 	art.position = Vector2(5, 5)
-	art.size = Vector2(188, 86)
+	art.size = Vector2(188, 108)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.texture = SpriteFactory.get_biome_key_art(biome_id)
@@ -847,21 +853,52 @@ func _make_biome_card(biome_id: String, definition: Dictionary, unlocked: bool, 
 	card.add_child(art)
 	var veil := ColorRect.new()
 	veil.position = Vector2(5, 5)
-	veil.size = Vector2(188, 86)
+	veil.size = Vector2(188, 108)
 	veil.color = Color(0.015, 0.018, 0.03, 0.43) if unlocked else Color(0.02, 0.02, 0.035, 0.72)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(veil)
+	var weather_overlay := ColorRect.new()
+	weather_overlay.position = Vector2(5, 5)
+	weather_overlay.size = Vector2(188, 108)
+	weather_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fog_material := ShaderMaterial.new()
+	fog_material.shader = load("res://shaders/biome_fog.gdshader")
+	var fog_tint := Color(definition.get("weather_color", Color(0.18, 0.06, 0.14)))
+	fog_tint.a = 0.12 if unlocked else 0.05
+	fog_material.set_shader_parameter("fog_color", fog_tint)
+	fog_material.set_shader_parameter("speed", float(definition.get("weather_speed", 0.02)) * 0.7)
+	weather_overlay.material = fog_material
+	card.add_child(weather_overlay)
+	if unlocked:
+		var settings: Dictionary = definition.get("particle_settings", {})
+		var weather := CPUParticles2D.new()
+		weather.texture = SpriteFactory.get_biome_particle(str(definition.get("particle_texture", "")))
+		weather.position = Vector2(99, 57)
+		weather.amount = 16
+		weather.lifetime = 3.8
+		weather.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		weather.emission_rect_extents = Vector2(88, 48)
+		weather.direction = Vector2(settings.get("direction", Vector2(0, -0.5)))
+		weather.spread = float(settings.get("spread", 36.0))
+		weather.gravity = Vector2(settings.get("gravity", Vector2.ZERO)) * 0.24
+		weather.initial_velocity_min = float(settings.get("velocity_min", 5.0)) * 0.28
+		weather.initial_velocity_max = float(settings.get("velocity_max", 18.0)) * 0.28
+		weather.scale_amount_min = float(settings.get("scale_min", 0.08))
+		weather.scale_amount_max = float(settings.get("scale_max", 0.18))
+		weather.color = Color(definition.get("ash_color", Color.WHITE))
+		weather.z_index = 2
+		card.add_child(weather)
 	var title := Label.new()
-	title.position = Vector2(9, 94)
-	title.size = Vector2(178, 26)
+	title.position = Vector2(9, 114)
+	title.size = Vector2(178, 23)
 	title.text = str(definition.name)
 	title.add_theme_font_size_override("font_size", 12)
 	title.add_theme_color_override("font_color", GothicTheme.COL_TEXT if unlocked else GothicTheme.COL_TEXT_MUTED)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(title)
 	var access := Label.new()
-	access.position = Vector2(9, 114)
-	access.size = Vector2(178, 18)
+	access.position = Vector2(9, 136)
+	access.size = Vector2(178, 15)
 	access.text = "BEREIT  ·  STUFE %02d" % int(definition.get("recommended_level", 1)) if unlocked else "VERSIEGELT  ·  STUFE %02d" % int(definition.get("unlock_level", 1))
 	access.add_theme_font_size_override("font_size", 9)
 	access.add_theme_color_override("font_color", GothicTheme.COL_GOLD if unlocked else Color(0.58, 0.58, 0.63))
@@ -891,7 +928,7 @@ func _update_portal_world_detail(biome_id: String, art: TextureRect, title: Labe
 	title.text = str(definition.get("name", "Unbekanntes Land"))
 	desc.text = str(definition.get("long_desc", definition.get("desc", "")))
 	boss.text = "LETZTE BEDROHUNG   ·   " + str(definition.get("boss_name", "Unbekannt"))
-	meta.text = "%s     /     EMPFOHLENE STUFE %d     /     FREI AB STUFE %d" % [str(definition.get("world_tone", "")), int(definition.get("recommended_level", 1)), int(definition.get("unlock_level", 1))]
+	meta.text = "%s  ·  %s  ·  EMPFOHLEN STUFE %d  ·  FREI AB STUFE %d" % [str(definition.get("world_tone", "")), str(definition.get("weather_name", "")), int(definition.get("recommended_level", 1)), int(definition.get("unlock_level", 1))]
 
 func _add_option_row(label_txt: String, dict: Dictionary, current_key: String) -> OptionButton:
 	var row := HBoxContainer.new()
@@ -1098,14 +1135,130 @@ func _fill_wallet_ui() -> void:
 	hint.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
 	_modal_content.add_child(hint)
 
+	var ledger_heading := Label.new()
+	ledger_heading.text = "KONTOBUCH  /  LETZTE BEWEGUNGEN"
+	ledger_heading.add_theme_font_size_override("font_size", 12)
+	ledger_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	_modal_content.add_child(ledger_heading)
+	var ledger_filter := OptionButton.new()
+	ledger_filter.add_item("Alle Bewegungen", 0)
+	ledger_filter.add_item("Gold", 1)
+	ledger_filter.add_item("Blutkristalle", 2)
+	ledger_filter.custom_minimum_size = Vector2(220, 34)
+	_modal_content.add_child(ledger_filter)
+	var ledger_rows := VBoxContainer.new()
+	ledger_rows.add_theme_constant_override("separation", 4)
+	_modal_content.add_child(ledger_rows)
+	ledger_filter.item_selected.connect(func(index: int):
+		_refresh_wallet_ledger(ledger_rows, index)
+	)
+	_refresh_wallet_ledger(ledger_rows, 0)
+
+func _refresh_wallet_ledger(rows: VBoxContainer, filter_id: int) -> void:
+	for child in rows.get_children():
+		child.queue_free()
+	var visible_count := 0
+	for entry in SaveManager.get_wallet_history(16):
+		var currency := str(entry.get("currency", "gold"))
+		if filter_id == 1 and currency != "gold":
+			continue
+		if filter_id == 2 and currency != "blood_shards":
+			continue
+		visible_count += 1
+		var row := PanelContainer.new()
+		row.custom_minimum_size.y = 36
+		row.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.025, 0.024, 0.038, 0.94), 1, 6))
+		rows.add_child(row)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		row.add_child(line)
+		var currency_label := Label.new()
+		currency_label.text = "✦ GOLD" if currency == "gold" else "◈ BLUT"
+		currency_label.custom_minimum_size.x = 100
+		currency_label.add_theme_font_size_override("font_size", 10)
+		currency_label.add_theme_color_override("font_color", GothicTheme.COL_GOLD if currency == "gold" else Color(0.72, 0.45, 0.95))
+		line.add_child(currency_label)
+		var reason := Label.new()
+		reason.text = str(entry.get("reason", "Bewegung"))
+		reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reason.add_theme_font_size_override("font_size", 11)
+		reason.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+		line.add_child(reason)
+		var timestamp := str(entry.get("time", ""))
+		var time_label := Label.new()
+		time_label.text = timestamp.substr(0, 16).replace("T", "  ") if timestamp.length() >= 16 else timestamp
+		time_label.custom_minimum_size.x = 125
+		time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		time_label.add_theme_font_size_override("font_size", 9)
+		time_label.add_theme_color_override("font_color", Color(0.58, 0.56, 0.62))
+		line.add_child(time_label)
+		var delta := int(entry.get("delta", 0))
+		var amount := Label.new()
+		amount.text = ("+" if delta > 0 else "") + str(delta)
+		amount.custom_minimum_size.x = 78
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amount.add_theme_font_size_override("font_size", 13)
+		amount.add_theme_color_override("font_color", Color(0.46, 0.84, 0.59) if delta >= 0 else Color(0.98, 0.43, 0.46))
+		line.add_child(amount)
+	if visible_count == 0:
+		var empty := Label.new()
+		empty.text = "Noch keine Kontobewegungen. Belohnungen und Ausgaben erscheinen hier."
+		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+		rows.add_child(empty)
+
 func _fill_crypt_ui() -> void:
 	_modal_title.text = "HELDENKRYPTA  /  JÄGER WÄHLEN"
 	var selected_id := str(SaveManager.data.selected_character)
-	var selection := Label.new()
-	selection.text = "%s  ·  PROFILSTUFE %d" % [str(CharacterData.get_char(selected_id).name).to_upper(), SaveManager.get_profile_level()]
-	selection.add_theme_font_size_override("font_size", 11)
-	selection.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	_modal_content.add_child(selection)
+	var selected_hero: Dictionary = CharacterData.get_char(selected_id)
+	var selected_color: Color = selected_hero.get("color", GothicTheme.COL_GOLD)
+	var preview := PanelContainer.new()
+	preview.custom_minimum_size = Vector2(0, 142)
+	preview.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(selected_color, Color(0.035, 0.028, 0.048, 0.98), 1, 12))
+	_modal_content.add_child(preview)
+	var preview_row := HBoxContainer.new()
+	preview_row.add_theme_constant_override("separation", 14)
+	preview.add_child(preview_row)
+	var emblem := PanelContainer.new()
+	emblem.custom_minimum_size = Vector2(96, 96)
+	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	emblem.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(selected_color, Color(selected_color.r * 0.18, selected_color.g * 0.18, selected_color.b * 0.18, 0.5), 1, 5))
+	preview_row.add_child(emblem)
+	var emblem_icon := TextureRect.new()
+	emblem_icon.texture = SpriteFactory.get_ability_icon(str(selected_hero.get("start_weapon", "crimson_scythe")))
+	emblem_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem_icon.custom_minimum_size = Vector2(74, 74)
+	emblem_icon.modulate = selected_color.lightened(0.12)
+	emblem_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	emblem.add_child(emblem_icon)
+	var preview_text := VBoxContainer.new()
+	preview_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	preview_text.add_theme_constant_override("separation", 3)
+	preview_row.add_child(preview_text)
+	var hero_name := Label.new()
+	hero_name.text = str(selected_hero.get("name", selected_id)).to_upper()
+	hero_name.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	hero_name.add_theme_font_size_override("font_size", 20)
+	hero_name.add_theme_color_override("font_color", GothicTheme.COL_TEXT)
+	preview_text.add_child(hero_name)
+	var hero_role := Label.new()
+	hero_role.text = "%s  ·  PROFILSTUFE %d" % [str(selected_hero.get("role", "Jäger")).to_upper(), SaveManager.get_profile_level()]
+	hero_role.add_theme_font_size_override("font_size", 11)
+	hero_role.add_theme_color_override("font_color", selected_color)
+	preview_text.add_child(hero_role)
+	var hero_lore := Label.new()
+	hero_lore.text = str(selected_hero.get("lore", ""))
+	hero_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hero_lore.add_theme_font_size_override("font_size", 12)
+	hero_lore.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
+	preview_text.add_child(hero_lore)
+	var hero_stats := Label.new()
+	hero_stats.text = "HP %d   ·   TEMPO %d   ·   RÜSTUNG %d" % [int(selected_hero.get("hp", 100.0)), int(selected_hero.get("speed", 150.0)), int(selected_hero.get("armor", 0))]
+	hero_stats.add_theme_font_size_override("font_size", 11)
+	hero_stats.add_theme_color_override("font_color", Color(0.72, 0.69, 0.76))
+	preview_row.add_child(hero_stats)
 	var inventory_button := GothicTheme.make_gothic_button("Rucksack & Ausrüstung öffnen", false, 40)
 	inventory_button.pressed.connect(func(): _open_station("inventory"))
 	_modal_content.add_child(inventory_button)
@@ -1114,10 +1267,6 @@ func _fill_crypt_ui() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	_modal_content.add_child(grid)
-	var sheet_size := SpriteFactory.sheet_hero.get_size()
-	var portrait := AtlasTexture.new()
-	portrait.atlas = SpriteFactory.sheet_hero
-	portrait.region = Rect2(Vector2.ZERO, sheet_size / Vector2(6.0, 2.0))
 	for cid in CharacterData.CHARACTERS.keys():
 		var char_key := str(cid)
 		var definition: Dictionary = CharacterData.CHARACTERS[char_key]
@@ -1132,30 +1281,41 @@ func _fill_crypt_ui() -> void:
 		card.add_theme_stylebox_override("normal", GothicTheme.make_panel_style(border, Color(0.035, 0.03, 0.05, 0.96), 2 if selected else 1, 6))
 		card.add_theme_stylebox_override("hover", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON_GLOW, Color(0.08, 0.035, 0.06, 0.98), 2, 6))
 		card.add_theme_stylebox_override("disabled", GothicTheme.make_panel_style(border, Color(0.035, 0.03, 0.05, 0.96), 2 if selected else 1, 6))
+		var card_color: Color = definition.get("color", GothicTheme.COL_TEXT_MUTED)
+		var emblem_bg := Panel.new()
+		emblem_bg.position = Vector2(12, 12)
+		emblem_bg.size = Vector2(76, 98)
+		var emblem_style := StyleBoxFlat.new()
+		emblem_style.bg_color = Color(card_color.r * 0.16, card_color.g * 0.16, card_color.b * 0.16, 0.75) if unlocked else Color(0.035, 0.03, 0.04, 0.8)
+		emblem_style.border_color = card_color.darkened(0.35) if unlocked else GothicTheme.COL_IRON
+		emblem_style.set_border_width_all(1)
+		emblem_style.set_corner_radius_all(7)
+		emblem_bg.add_theme_stylebox_override("panel", emblem_style)
+		card.add_child(emblem_bg)
 		var image := TextureRect.new()
-		image.position = Vector2(12, 14)
-		image.size = Vector2(72, 96)
-		image.texture = portrait
+		image.position = Vector2(18, 23)
+		image.size = Vector2(64, 64)
+		image.texture = SpriteFactory.get_ability_icon(str(definition.get("start_weapon", "crimson_scythe")))
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.modulate = CharacterData.get_skin_tint(str(SaveManager.data.selected_skin)) * Color(definition.get("color", Color.WHITE)).lerp(Color.WHITE, 0.68) if unlocked else Color(0.22, 0.22, 0.26, 0.8)
+		image.modulate = card_color.lightened(0.12) if unlocked else Color(0.25, 0.24, 0.28, 0.75)
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(image)
 		var name_label := Label.new()
-		name_label.position = Vector2(92, 14)
-		name_label.size = Vector2(158, 30)
+		name_label.position = Vector2(100, 14)
+		name_label.size = Vector2(148, 30)
 		name_label.text = str(definition.name)
 		name_label.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
-		name_label.add_theme_font_size_override("font_size", 15)
+		name_label.add_theme_font_size_override("font_size", 16)
 		name_label.add_theme_color_override("font_color", GothicTheme.COL_TEXT if unlocked else GothicTheme.COL_TEXT_MUTED)
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(name_label)
 		var role := Label.new()
-		role.position = Vector2(92, 48)
-		role.size = Vector2(158, 46)
+		role.position = Vector2(100, 48)
+		role.size = Vector2(148, 46)
 		role.text = str(definition.role)
 		role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		role.add_theme_font_size_override("font_size", 10)
+		role.add_theme_font_size_override("font_size", 11)
 		role.add_theme_color_override("font_color", Color(definition.get("color", GothicTheme.COL_TEXT_MUTED)) if unlocked else GothicTheme.COL_TEXT_MUTED)
 		role.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(role)
@@ -1164,7 +1324,7 @@ func _fill_crypt_ui() -> void:
 		passive.size = Vector2(238, 42)
 		passive.text = str(definition.passive)
 		passive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		passive.add_theme_font_size_override("font_size", 10)
+		passive.add_theme_font_size_override("font_size", 11)
 		passive.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
 		passive.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(passive)
@@ -1173,7 +1333,7 @@ func _fill_crypt_ui() -> void:
 		state.size = Vector2(238, 18)
 		var unlock_level := CharacterData.get_unlock_level(char_key)
 		state.text = "✓  AKTIV" if selected else ("WÄHLEN" if unlocked else "FREI AB PROFILSTUFE %02d" % unlock_level)
-		state.add_theme_font_size_override("font_size", 9)
+		state.add_theme_font_size_override("font_size", 10)
 		state.add_theme_color_override("font_color", GothicTheme.COL_GOLD if selected else Color(0.46, 0.82, 0.62) if unlocked else GothicTheme.COL_TEXT_MUTED)
 		state.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(state)

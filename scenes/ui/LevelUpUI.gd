@@ -32,8 +32,8 @@ func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.theme = GothicTheme.theme
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.position = Vector2(-420, -220)
-	_panel.custom_minimum_size = Vector2(840, 440)
+	_panel.position = Vector2(-460, -260)
+	_panel.custom_minimum_size = Vector2(920, 520)
 	_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON, Color(0.055, 0.025, 0.075, 0.97), 3, 22))
 	dim.add_child(_panel)
 
@@ -112,7 +112,7 @@ func _make_card(choice: Dictionary) -> Control:
 	var rarity_name: String = WeaponData.RARITY_NAMES[choice.rarity]
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(246, 270)
+	card.custom_minimum_size = Vector2(254, 330)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.11, 0.07, 0.14, 0.98)
 	st.border_color = rarity_col
@@ -131,6 +131,16 @@ func _make_card(choice: Dictionary) -> Control:
 	r_lbl.add_theme_font_size_override("font_size", 12)
 	r_lbl.add_theme_color_override("font_color", rarity_col)
 	v.add_child(r_lbl)
+
+	var icon_center := CenterContainer.new()
+	icon_center.custom_minimum_size = Vector2(0, 82)
+	v.add_child(icon_center)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(76, 76)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = SpriteFactory.get_ability_icon(str(choice.get("weapon_id", choice.get("passive_id", ""))))
+	icon_center.add_child(icon)
 
 	var t_lbl := Label.new()
 	t_lbl.text = str(choice.title)

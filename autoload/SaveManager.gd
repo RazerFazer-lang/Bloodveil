@@ -27,6 +27,7 @@ func _default_data() -> Dictionary:
 		"player_name": "Vampirjäger",
 		"gold": 250,
 		"blood_shards": 0,
+		"wallet_history": [],
 		"profile_xp": 0,
 		"selected_character": "vampire_hunter",
 		"selected_skin": "default",
@@ -81,6 +82,8 @@ func load_slot(slot: int) -> void:
 		data["hero_inventories"] = {}
 	if not data.get("last_run_loot", []) is Array:
 		data["last_run_loot"] = []
+	if not data.get("wallet_history", []) is Array:
+		data["wallet_history"] = []
 	if not data.get("unlocked_characters", []) is Array:
 		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
 	for character_id in data.unlocked_characters:
@@ -122,6 +125,8 @@ func buy_meta_upgrade(id: String) -> bool:
 		return false
 	data.gold = int(data.gold) - cost
 	data.meta_upgrades[id] = cur + 1
+	_record_wallet_transaction("gold", -cost, "Rune: " + str(def.name))
+	GameEvents.wallet_updated.emit()
 	save_current()
 	return true
 
@@ -136,21 +141,48 @@ func refund_all_meta() -> void:
 			total_refund += base_cost * i
 	data.meta_upgrades.clear()
 	data.gold = int(data.gold) + total_refund
+	if total_refund > 0:
+		_record_wallet_transaction("gold", total_refund, "Runen zurückgesetzt")
+		GameEvents.wallet_updated.emit()
 	save_current()
 
-func add_gold(amount: int) -> void:
+func add_gold(amount: int, source: String = "Run-Belohnung") -> void:
 	if amount <= 0:
 		return
 	var mult := 1.0 + float(get_meta_level("meta_greed")) * 0.15
-	data.gold = int(data.gold) + int(round(float(amount) * mult))
+	var earned := int(round(float(amount) * mult))
+	data.gold = int(data.gold) + earned
+	_record_wallet_transaction("gold", earned, source)
 	GameEvents.wallet_updated.emit()
+	save_current()
 
-func add_blood_shards(amount: int) -> void:
+func add_blood_shards(amount: int, source: String = "Elite-Beute") -> void:
 	if amount <= 0:
 		return
 	data.blood_shards = int(data.get("blood_shards", 0)) + amount
+	_record_wallet_transaction("blood_shards", amount, source)
 	GameEvents.wallet_updated.emit()
 	save_current()
+
+func get_wallet_history(limit: int = 12) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var history: Array = data.get("wallet_history", [])
+	for i in range(history.size() - 1, maxi(-1, history.size() - limit - 1), -1):
+		if history[i] is Dictionary:
+			result.append((history[i] as Dictionary).duplicate(true))
+	return result
+
+func _record_wallet_transaction(currency: String, delta: int, reason: String) -> void:
+	var history: Array = data.get("wallet_history", [])
+	history.append({
+		"currency": currency,
+		"delta": delta,
+		"reason": reason,
+		"time": Time.get_datetime_string_from_system(),
+	})
+	while history.size() > 40:
+		history.pop_front()
+	data["wallet_history"] = history
 
 func add_profile_xp(amount: int) -> void:
 	if amount <= 0:
@@ -232,6 +264,7 @@ func unlock_weapon(weapon_id: String) -> bool:
 		return false
 	data.blood_shards = int(data.blood_shards) - int(forge.shards)
 	data.unlocked_weapons.append(weapon_id)
+	_record_wallet_transaction("blood_shards", -int(forge.shards), "Geschmiedet: " + str(WeaponData.get_all_weapons().get(weapon_id, {}).get("name", weapon_id)))
 	GameEvents.wallet_updated.emit()
 	save_current()
 	return true

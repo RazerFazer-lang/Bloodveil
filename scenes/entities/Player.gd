@@ -34,6 +34,8 @@ var area_mult: float = 1.0
 var lifesteal: float = 0.02
 var luck: float = 0.0
 var team_heal_per_sec: float = 0.0
+var team_heal_radius: float = 220.0
+var revive_speed_mult: float = 1.0
 var damage_taken_mult: float = 1.0
 var extra_projectiles: int = 0
 
@@ -84,6 +86,8 @@ var _main: Node
 var _gear_equipment: Dictionary = {}
 var _gear_aura_sprites: Array[Sprite2D] = []
 var _gear_aura_specs: Array[Dictionary] = []
+var _healing_glow: Sprite2D
+var _healing_ring: Line2D
 
 func _ready() -> void:
 	var col := CollisionShape2D.new()
@@ -170,6 +174,7 @@ func setup(main_ref: Node, p_peer_id: int = 1, p_is_local: bool = true, p_info: 
 
 	_apply_character_and_meta()
 	_apply_gear_aura()
+	_apply_healing_aura()
 	_name_lbl.text = player_name
 	_name_lbl.visible = NetworkManager.is_multiplayer_active
 	_hp_mini_bg.visible = NetworkManager.is_multiplayer_active
@@ -252,12 +257,45 @@ func _apply_gear_aura() -> void:
 		add_child(aura)
 		_gear_aura_sprites.append(aura)
 
+func _apply_healing_aura() -> void:
+	if team_heal_per_sec <= 0.0:
+		if is_instance_valid(_healing_glow):
+			_healing_glow.visible = false
+		if is_instance_valid(_healing_ring):
+			_healing_ring.visible = false
+		return
+	if not is_instance_valid(_healing_glow):
+		_healing_glow = Sprite2D.new()
+		_healing_glow.texture = SpriteFactory.tex_light_radial
+		_healing_glow.modulate = Color(0.25, 0.95, 0.62, 0.1)
+		_healing_glow.z_index = 1
+		add_child(_healing_glow)
+	if not is_instance_valid(_healing_ring):
+		_healing_ring = Line2D.new()
+		_healing_ring.width = 2.0
+		_healing_ring.default_color = Color(0.48, 1.0, 0.75, 0.42)
+		_healing_ring.z_index = 2
+		add_child(_healing_ring)
+	var points := PackedVector2Array()
+	for i in range(65):
+		var angle := TAU * float(i) / 64.0
+		points.append(Vector2(cos(angle), sin(angle)) * team_heal_radius)
+	_healing_ring.points = points
+	_healing_glow.scale = Vector2.ONE * (team_heal_radius / 128.0)
+	_healing_glow.visible = true
+	_healing_ring.visible = true
+
 func _physics_process(delta: float) -> void:
 	_signature_weapon_sprite.flip_h = facing_dir.x < 0.0
 	for i in range(_gear_aura_sprites.size()):
 		var aura: Sprite2D = _gear_aura_sprites[i]
 		if is_instance_valid(aura):
 			aura.rotation += delta * (0.18 if i % 2 == 0 else -0.13)
+	if is_instance_valid(_healing_glow) and _healing_glow.visible:
+		var pulse_scale := team_heal_radius / 128.0 * (1.0 + sin(Time.get_ticks_msec() * 0.0016) * 0.025)
+		_healing_glow.scale = Vector2.ONE * pulse_scale
+		_healing_glow.rotation += delta * 0.035
+		_healing_ring.rotation += delta * -0.04
 	_update_visual_bars()
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta * 6.0)
@@ -307,7 +345,7 @@ func _check_revive_by_teammates(delta: float) -> void:
 			reviver = p
 			break
 	if reviver:
-		var speed_mult := 2.0 if reviver.char_id == "crimson_cleric" else 1.0
+		var speed_mult := (2.0 if reviver.char_id == "crimson_cleric" else 1.0) * reviver.revive_speed_mult
 		revive_progress += delta * 0.4 * speed_mult
 		_revive_ring.scale = Vector2.ONE * (0.55 + revive_progress * 0.35)
 		if revive_progress >= 1.0:
@@ -329,8 +367,27 @@ func _update_team_heal(delta: float) -> void:
 	if _heal_tick <= 0.0:
 		_heal_tick = 1.0
 		for p in _main.get_all_players():
-			if not p.is_downed and p.global_position.distance_to(global_position) < 220.0:
-				p.hp = minf(p.max_hp, p.hp + team_heal_per_sec)
+			if not p.is_downed and p.global_position.distance_to(global_position) < team_heal_radius:
+				p.restore_health(team_heal_per_sec)
+
+func restore_health(amount: float) -> void:
+	if amount <= 0.0 or is_downed or hp >= max_hp:
+		return
+	var old_hp := hp
+	hp = minf(max_hp, hp + amount)
+	if hp <= old_hp:
+		return
+	var shimmer := Sprite2D.new()
+	shimmer.texture = SpriteFactory.tex_light_radial
+	shimmer.position = Vector2(0, -8)
+	shimmer.scale = Vector2(0.28, 0.28)
+	shimmer.modulate = Color(0.3, 1.0, 0.66, 0.34)
+	shimmer.z_index = 13
+	add_child(shimmer)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(shimmer, "scale", Vector2(0.72, 0.72), 0.3)
+	tw.tween_property(shimmer, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(shimmer.queue_free)
 
 func _update_timers(delta: float) -> void:
 	if dash_cd_timer > 0.0:
@@ -462,6 +519,10 @@ func _fire_weapon(w: Dictionary, combo_dmg: float) -> void:
 			for i in range(mini(cnt, targets.size())):
 				var t: Node2D = targets[i]
 				_main.trigger_zone_attack(t.global_position, 72.0 * total_area, total_dmg, "lightning", c_chance, peer_id, Color(1.0, 0.92, 0.35))
+		"seraphic_bell":
+			var radius := 185.0 * total_area * (1.45 if bool(w.evolved) else 1.0)
+			var healing := float(w.get("heal", 12.0)) * (1.0 + 0.12 * float(maxi(0, cnt - 1))) * (1.55 if bool(w.evolved) else 1.0)
+			_main.trigger_healing_pulse(global_position, radius, healing, total_dmg, peer_id)
 
 func _rebuild_orbitals() -> void:
 	for s in _orbital_sprites:
@@ -583,7 +644,13 @@ func _emit_combo() -> void:
 func take_damage(amount: float) -> void:
 	if not is_local or invuln_timer > 0.0 or is_downed:
 		return
-	var reduced := maxf(1.0, amount * damage_taken_mult - armor)
+	var sanctuary_reduction := 0.0
+	if _main and _main.has_method("get_all_players"):
+		for healer in _main.get_all_players():
+			var sanctuary_level := int(healer.passives.get("sanctuary", 0))
+			if healer.char_id == "crimson_cleric" and sanctuary_level > 0 and global_position.distance_to(healer.global_position) <= healer.team_heal_radius:
+				sanctuary_reduction = maxf(sanctuary_reduction, minf(0.32, 0.055 * sanctuary_level))
+	var reduced := maxf(1.0, amount * damage_taken_mult * (1.0 - sanctuary_reduction) - armor)
 	hp = maxf(0.0, hp - reduced)
 	invuln_timer = 0.45
 	_flash_timer = 1.0
@@ -639,6 +706,8 @@ func apply_upgrade(choice: Dictionary) -> void:
 			if float(w.cooldown) > 0.0:
 				w.cooldown = float(w.cooldown) * maxf(0.75, 1.0 - 0.07 * mult)
 			w.area = float(w.area) + 0.08 * mult
+			if w.has("heal"):
+				w.heal = float(w.heal) * (1.0 + 0.18 * mult)
 			if int(w.level) % 2 == 0:
 				w.count = int(w.count) + 1
 			if w.has("pierce") and int(w.level) % 3 == 0:
@@ -673,3 +742,17 @@ func apply_upgrade(choice: Dictionary) -> void:
 				if weapons.has("moonbow"):
 					weapons.moonbow.damage = float(weapons.moonbow.damage) * (1.0 + 0.15 * mult)
 					weapons.moonbow.pierce = int(weapons.moonbow.pierce) + 1
+			"healing_aura":
+				team_heal_per_sec += 0.8 * mult
+				team_heal_radius += 28.0 * mult
+				if weapons.has("seraphic_bell"):
+					weapons.seraphic_bell.heal = float(weapons.seraphic_bell.get("heal", 12.0)) * (1.0 + 0.12 * mult)
+				_apply_healing_aura()
+			"sanctuary":
+				team_heal_radius += 22.0 * mult
+				damage_taken_mult = maxf(0.58, damage_taken_mult - 0.055 * mult)
+				_apply_healing_aura()
+			"soul_conduit":
+				revive_speed_mult += 0.25 * mult
+				team_heal_per_sec += 0.35 * mult
+				_apply_healing_aura()

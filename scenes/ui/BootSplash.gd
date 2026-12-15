@@ -114,6 +114,15 @@ func _build_shader_warmup() -> void:
 	fog.material = fog_material
 	stage.add_child(fog)
 
+	var biome_fog := ColorRect.new()
+	biome_fog.position = Vector2(18, 12)
+	biome_fog.size = Vector2(284, 156)
+	var biome_fog_material := ShaderMaterial.new()
+	biome_fog_material.shader = load("res://shaders/biome_fog.gdshader")
+	biome_fog_material.set_shader_parameter("fog_color", Color(0.34, 0.12, 0.2, 0.32))
+	biome_fog.material = biome_fog_material
+	stage.add_child(biome_fog)
+
 	var portal := ColorRect.new()
 	portal.position = Vector2(64, 18)
 	portal.size = Vector2(148, 148)
