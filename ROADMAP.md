@@ -18,6 +18,7 @@ Diese Aufgabenliste lässt sich in GitHub und in den meisten Markdown-Editoren d
 - [x] Kontoverlauf für Gold und Blutkristalle
 - [x] Kleriker mit Start-Glocke, Teamheilung, Sanktum und schnellerem Wiederbeleben
 - [x] Fehlerhafte Partikelkurve beim Start der Spielwelt korrigiert
+- [x] Pickup-Pool wächst bei voller Belegung, statt aktive Ausrüstung zu überschreiben
 - [ ] Welt- und Heldenbildsprache weiter auf einen hochwertigen Stil vereinheitlichen
 - [ ] Koop-Lootverteilung, Endtruhe und Ausrüstungswechsel in einer vollständigen Runde durchspielen
 - [ ] Alle Klassen-Skills und Evolutionspfade auf Balance und klare Tooltips prüfen

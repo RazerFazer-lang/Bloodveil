@@ -563,16 +563,29 @@ func trigger_healing_pulse(pos: Vector2, radius: float, heal_amount: float, dmg:
 	AudioSynth.play_pickup("health")
 
 func spawn_pickup(pos: Vector2, kind: String, val: int) -> void:
-	var pk := pickup_pool[_pickup_idx]
-	_pickup_idx = (_pickup_idx + 1) % MAX_PICKUPS
+	var pk := _acquire_pickup_slot()
 	pk.spawn(pos, kind, val)
 
 func spawn_equipment_pickup(pos: Vector2, item: Dictionary) -> void:
 	if item.is_empty():
 		return
-	var pk := pickup_pool[_pickup_idx]
-	_pickup_idx = (_pickup_idx + 1) % MAX_PICKUPS
+	var pk := _acquire_pickup_slot()
 	pk.spawn_equipment(pos, item)
+
+func _acquire_pickup_slot() -> Pickup:
+	var count := pickup_pool.size()
+	for offset in range(count):
+		var index := (_pickup_idx + offset) % count
+		var candidate: Pickup = pickup_pool[index]
+		if not candidate.active:
+			_pickup_idx = (index + 1) % count
+			return candidate
+	# Never recycle an active drop: doing so could silently destroy rare equipment.
+	var extra := Pickup.new()
+	add_child(extra)
+	pickup_pool.append(extra)
+	_pickup_idx = 0
+	return extra
 
 func _begin_run_end(victory: bool) -> void:
 	if _ending_run_in_progress:
