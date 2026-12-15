@@ -39,6 +39,10 @@ func _default_data() -> Dictionary:
 		"unlocked_weapons": STARTER_WEAPONS.duplicate(),
 		"hero_inventories": {},
 		"last_run_loot": [],
+		"stash": [],
+		"hub_buildings": {},
+		"merchant": {"refreshes": 0, "sold": []},
+		"quests": [],
 		"discovered_evolutions": [],
 		"meta_upgrades": {},
 		"achievements": {},
@@ -90,6 +94,16 @@ func load_slot(slot: int) -> void:
 		data["last_run_loot"] = []
 	if not data.get("wallet_history", []) is Array:
 		data["wallet_history"] = []
+	if not data.get("stash", []) is Array:
+		data["stash"] = []
+	if not data.get("hub_buildings", {}) is Dictionary:
+		data["hub_buildings"] = {}
+	if not data.get("merchant", {}) is Dictionary:
+		data["merchant"] = {"refreshes": 0, "sold": []}
+	if not data.merchant.get("sold", []) is Array:
+		data.merchant["sold"] = []
+	if not data.get("quests", []) is Array:
+		data["quests"] = []
 	if not data.get("unlocked_characters", []) is Array:
 		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
 	for character_id in data.unlocked_characters:
@@ -350,6 +364,152 @@ func unequip_inventory_slot(hero_id: String, slot: String) -> bool:
 	save_current()
 	GameEvents.inventory_updated.emit(hero_id)
 	return true
+
+# ------------------------------------------------------------------ hub ----
+
+func spend_gold(amount: int, reason: String) -> bool:
+	if amount < 0 or int(data.gold) < amount:
+		return false
+	data.gold = int(data.gold) - amount
+	if amount > 0:
+		_record_wallet_transaction("gold", -amount, reason)
+	GameEvents.wallet_updated.emit()
+	return true
+
+func spend_blood_shards(amount: int, reason: String) -> bool:
+	if amount < 0 or int(data.get("blood_shards", 0)) < amount:
+		return false
+	data.blood_shards = int(data.get("blood_shards", 0)) - amount
+	if amount > 0:
+		_record_wallet_transaction("blood_shards", -amount, reason)
+	GameEvents.wallet_updated.emit()
+	return true
+
+func upgrade_building(building_id: String) -> bool:
+	var cost := HubData.upgrade_cost(building_id)
+	if cost < 0 or not spend_gold(cost, "Ausbau: " + str(HubData.BUILDINGS[building_id].name)):
+		return false
+	data.hub_buildings[building_id] = HubData.building_level(building_id) + 1
+	save_current()
+	return true
+
+## Moves a backpack item of a hero into the shared stash.
+func stash_put(hero_id: String, item_index: int) -> bool:
+	var inventory := get_hero_inventory(hero_id)
+	if item_index < 0 or item_index >= inventory.items.size() or data.stash.size() >= HubData.stash_capacity():
+		return false
+	data.stash.append(inventory.items[item_index])
+	inventory.items.remove_at(item_index)
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+func stash_take(stash_index: int, hero_id: String) -> bool:
+	if stash_index < 0 or stash_index >= data.stash.size():
+		return false
+	var inventory := get_hero_inventory(hero_id)
+	inventory.items.append(data.stash[stash_index])
+	data.stash.remove_at(stash_index)
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+func buy_merchant_offer(offer: Dictionary, hero_id: String) -> bool:
+	var key := str(offer.get("offer_key", ""))
+	if key.is_empty() or data.merchant.sold.has(key):
+		return false
+	if not spend_gold(int(offer.get("price", 0)), "Gekauft: " + str(offer.get("name", "Ware"))):
+		return false
+	data.merchant.sold.append(key)
+	var item := EquipmentData.make_instance(str(offer.id))
+	get_hero_inventory(hero_id).items.append(item)
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+func refresh_merchant() -> bool:
+	if not spend_gold(HubData.MERCHANT_REFRESH_COST, "Händler: neue Ware"):
+		return false
+	data.merchant["refreshes"] = int(data.merchant.get("refreshes", 0)) + 1
+	data.merchant["sold"] = []
+	save_current()
+	return true
+
+## Sells a backpack item (never an equipped one).
+func sell_hero_item(hero_id: String, item_index: int) -> bool:
+	var inventory := get_hero_inventory(hero_id)
+	if item_index < 0 or item_index >= inventory.items.size():
+		return false
+	var item: Dictionary = inventory.items[item_index]
+	var price := HubData.sell_price(item)
+	inventory.items.remove_at(item_index)
+	data.gold = int(data.gold) + price
+	_record_wallet_transaction("gold", price, "Verkauft: " + str(item.get("name", "Gegenstand")))
+	GameEvents.wallet_updated.emit()
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+## Upgrades an item in a hero's backpack ("items") or equipment ("equipped", by slot).
+func smith_upgrade_item(hero_id: String, where: String, key: Variant) -> bool:
+	var inventory := get_hero_inventory(hero_id)
+	var item: Dictionary = {}
+	if where == "equipped" and inventory.equipped.has(str(key)):
+		item = inventory.equipped[str(key)]
+	elif where == "items" and int(key) >= 0 and int(key) < inventory.items.size():
+		item = inventory.items[int(key)]
+	if item.is_empty():
+		return false
+	var level := int(item.get("upgrade_level", 0))
+	if level >= HubData.smith_max_upgrade():
+		return false
+	var cost := HubData.smith_upgrade_cost(item)
+	if int(data.gold) < int(cost.gold) or int(data.get("blood_shards", 0)) < int(cost.shards):
+		return false
+	spend_gold(int(cost.gold), "Schmied: " + str(item.get("name", "Gegenstand")))
+	spend_blood_shards(int(cost.shards), "Schmied: " + str(item.get("name", "Gegenstand")))
+	HubData.apply_upgrade_level(item, level + 1)
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
+
+## Fills empty quest slots; quests remember the stat value at acceptance.
+func refill_quests() -> void:
+	var quests: Array = data.quests
+	var taken: Array = []
+	for q in quests:
+		taken.append(str(q.get("id", "")))
+	while quests.size() < HubData.quest_slots():
+		var quest_id := HubData.random_quest_id(taken)
+		if quest_id.is_empty():
+			break
+		var def: Dictionary = HubData.QUESTS[quest_id]
+		quests.append({"id": quest_id, "baseline": int(data.stats.get(str(def.stat), 0))})
+		taken.append(quest_id)
+	data["quests"] = quests
+
+func claim_quest(index: int) -> bool:
+	if index < 0 or index >= data.quests.size():
+		return false
+	var quest: Dictionary = data.quests[index]
+	var def: Dictionary = HubData.QUESTS.get(str(quest.get("id", "")), {})
+	if def.is_empty() or HubData.quest_progress(quest) < int(def.goal):
+		return false
+	var mult: float = HubData.QUEST_REWARD_MULT[HubData.building_level("tavern") - 1]
+	data.quests.remove_at(index)
+	add_gold(int(round(int(def.gold) * mult)), "Auftrag: " + str(def.title))
+	add_blood_shards(int(def.shards), "Auftrag: " + str(def.title))
+	add_profile_xp(int(def.xp))
+	refill_quests()
+	save_current()
+	return true
+
+func abandon_quest(index: int) -> void:
+	if index < 0 or index >= data.quests.size():
+		return
+	data.quests.remove_at(index)
+	refill_quests()
+	save_current()
 
 func _merge_dict(target: Dictionary, src: Dictionary) -> void:
 	for k in src.keys():

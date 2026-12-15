@@ -175,7 +175,7 @@ func launch_run(cfg: Dictionary) -> void:
 func return_all_to_hub() -> void:
 	if not is_multiplayer_active:
 		get_tree().paused = false
-		SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "BLUT-KATHEDRALE", "Kehre ins Sanktuarium zurück...")
+		SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "GRAUWACHT", "Zurück ins Festungsdorf...")
 	elif multiplayer.is_server():
 		_rpc_return_hub.rpc()
 
@@ -205,7 +205,7 @@ func _rpc_start_run(cfg: Dictionary) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_return_hub() -> void:
 	get_tree().paused = false
-	SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "BLUT-KATHEDRALE", "Kehre ins Sanktuarium zurück...")
+	SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "GRAUWACHT", "Zurück ins Festungsdorf...")
 
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
@@ -217,7 +217,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_rpc_register_player.rpc(_build_local_player_info())
-	SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "BLUT-KATHEDRALE", "Verbinde zur LAN-Lobby...")
+	SceneLoader.load_scene("res://scenes/hub/HubCathedral.tscn", "GRAUWACHT", "Verbinde zur LAN-Lobby...")
 
 func _on_connection_failed() -> void:
 	disconnect_network()

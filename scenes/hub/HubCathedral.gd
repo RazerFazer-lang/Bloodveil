@@ -5,6 +5,8 @@ extends Node2D
 ## - Interactive Wings: Portal, Obsidian Forge, Hero Crypt, Blood Archive & Live Combat Training Dummy (Left-Click to test!)
 ## - LAN Quick-Emotes [1-4] with floating speech bubbles!
 
+var _village: HubVillage
+var _station_ui: HubStationUI
 var _local_body: CharacterBody2D
 var _local_sprite: Sprite2D
 var _remote_avatars: Dictionary = {} # peer_id -> Node2D
@@ -48,6 +50,9 @@ var _codex_achievement_detail: VBoxContainer
 var _codex_evolution_list: VBoxContainer
 var _codex_evolution_detail: VBoxContainer
 
+## The village is rendered at a larger scale than the arena, so heroes grow to match.
+const HUB_HERO_SCALE := 1.45
+
 const EMOTES := {
 	1: "⚔ Bereit!",
 	2: "⏳ Warte kurz!",
@@ -59,10 +64,11 @@ func _ready() -> void:
 	get_tree().paused = false
 	AudioSynth.set_music_mode("hub")
 	AudioSynth.set_ambience_mode("hub")
-	_build_cathedral_architecture()
-	_build_stations_and_dummy()
+	_build_village()
 	_spawn_local_hunter()
 	_build_hub_ui()
+	_station_ui = HubStationUI.new(_modal_content, _open_station)
+	SaveManager.refill_quests()
 	NetworkManager.lobby_updated.connect(_on_lobby_updated)
 	GameEvents.wallet_updated.connect(_refresh_wallet_button)
 	_refresh_wallet_button()
@@ -72,176 +78,60 @@ func _ready() -> void:
 	)
 	_on_lobby_updated()
 
-func _build_cathedral_architecture() -> void:
-	# 2D Glow / Bloom
+func _build_village() -> void:
+	# Phase 2: the fortress village replaces the old blood cathedral.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
 	env.glow_enabled = bool(GraphicsSettings.quality("glow"))
-	env.glow_intensity = 0.72
-	env.glow_strength = 0.95
-	env.glow_bloom = 0.28
+	env.glow_intensity = 0.45
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var cm := CanvasModulate.new()
-	cm.color = Color(0.50, 0.34, 0.46)
-	add_child(cm)
+	_village = HubVillage.new()
+	add_child(_village)
+	_village.build()
+	_stations = _village.stations
+	_village.day_phase_changed.connect(func(phase: String):
+		if is_instance_valid(_prompt_lbl) and phase == "Nacht":
+			_show_toast("Die Nacht bricht herein. Die Laternen werden entzündet.")
+	)
 
-	# Ornate Checkered Gothic Sanctuary Floor (1360x960)
-	var floor_s := Sprite2D.new()
-	floor_s.texture = SpriteFactory.tex_cathedral_tile
-	floor_s.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	floor_s.region_enabled = true
-	floor_s.region_rect = Rect2(-680, -480, 1360, 960)
-	floor_s.z_index = 0
-	add_child(floor_s)
-
-	# Grand Crimson Carpet Runner down the Nave + Gold Trim
-	var carpet_gold := ColorRect.new()
-	carpet_gold.position = Vector2(-68, -320)
-	carpet_gold.size = Vector2(136, 700)
-	carpet_gold.color = Color(0.75, 0.56, 0.22, 0.85)
-	carpet_gold.z_index = 1
-	add_child(carpet_gold)
-
-	var carpet_red := ColorRect.new()
-	carpet_red.position = Vector2(-60, -314)
-	carpet_red.size = Vector2(120, 688)
-	carpet_red.color = Color(0.46, 0.04, 0.09, 0.94)
-	carpet_red.z_index = 1
-	add_child(carpet_red)
-
-	# Cross Transept Carpet (West Forge <-> East Crypt)
-	var cross_gold := ColorRect.new()
-	cross_gold.position = Vector2(-460, -44)
-	cross_gold.size = Vector2(920, 88)
-	cross_gold.color = Color(0.75, 0.56, 0.22, 0.75)
-	cross_gold.z_index = 1
-	add_child(cross_gold)
-
-	var cross_red := ColorRect.new()
-	cross_red.position = Vector2(-454, -38)
-	cross_red.size = Vector2(908, 76)
-	cross_red.color = Color(0.42, 0.04, 0.09, 0.92)
-	cross_red.z_index = 1
-	add_child(cross_red)
-
-	# Stained-Glass Light Shafts pouring from Cathedral Windows
-	for sx in [-520, -240, 240, 520]:
-		var beam := Polygon2D.new()
-		beam.polygon = PackedVector2Array([Vector2(sx - 30, -420), Vector2(sx + 30, -420), Vector2(sx + 90, -140), Vector2(sx - 10, -140)])
-		beam.color = Color(0.95, 0.16, 0.32, 0.13) if absf(sx) < 300 else Color(0.48, 0.22, 0.92, 0.12)
-		beam.z_index = 3
-		add_child(beam)
-
-	# Cathedral Perimeter Stone Walls (visual + collision)
-	var wall_col := Color(0.08, 0.05, 0.11, 1.0)
-	_add_wall(Rect2(-680, -480, 1360, 36), wall_col)
-	_add_wall(Rect2(-680, 444, 1360, 36), wall_col)
-	_add_wall(Rect2(-680, -480, 36, 960), wall_col)
-	_add_wall(Rect2(644, -480, 36, 960), wall_col)
-
-	# Gothic Stone Pillars lining the Nave (real collisions + flickering wall torches!)
-	var pillar_positions := [
-		Vector2(-180, -260), Vector2(180, -260),
-		Vector2(-180, -100), Vector2(180, -100),
-		Vector2(-180, 130), Vector2(180, 130),
-		Vector2(-180, 290), Vector2(180, 290),
-	]
-	for pp in pillar_positions:
-		var pb := StaticBody2D.new()
-		pb.global_position = pp
-		add_child(pb)
-		var cs := CollisionShape2D.new()
-		var sh := RectangleShape2D.new()
-		sh.size = Vector2(36, 36)
-		cs.shape = sh
-		cs.position = Vector2(0, 18)
-		pb.add_child(cs)
-		var sp := Sprite2D.new()
-		sp.texture = SpriteFactory.tex_pillar
-		sp.scale = Vector2(0.62, 0.62)
-		sp.z_index = 9
-		pb.add_child(sp)
-
-		var pl := PointLight2D.new()
-		pl.texture = SpriteFactory.tex_light_radial
-		pl.texture_scale = 2.0
-		pl.color = Color(1.0, 0.42, 0.18)
-		pl.energy = 1.1
-		pl.position = Vector2(0, -14)
-		pb.add_child(pl)
-		_torches.append(pl)
-
-	# Floating Cathedral Embers / Incense Dust
-	var dust := CPUParticles2D.new()
-	dust.texture = SpriteFactory.tex_particle_dot
-	dust.amount = GraphicsSettings.particle_amount(50)
-	dust.lifetime = 6.0
-	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	dust.emission_rect_extents = Vector2(620, 420)
-	dust.direction = Vector2(0.1, -1.0)
-	dust.gravity = Vector2(0, -8)
-	dust.initial_velocity_min = 8.0
-	dust.initial_velocity_max = 22.0
-	dust.scale_amount_min = 0.15
-	dust.scale_amount_max = 0.4
-	dust.color = Color(1.0, 0.55, 0.35, 0.5)
-	dust.z_index = 20
-	add_child(dust)
-
-func _add_wall(rect: Rect2, col: Color) -> void:
-	var sb := StaticBody2D.new()
-	sb.position = rect.position + rect.size * 0.5
-	add_child(sb)
-	var cs := CollisionShape2D.new()
-	var sh := RectangleShape2D.new()
-	sh.size = rect.size
-	cs.shape = sh
-	sb.add_child(cs)
-	var cr := ColorRect.new()
-	cr.position = -rect.size * 0.5
-	cr.size = rect.size
-	cr.color = col
-	cr.z_index = 12
-	sb.add_child(cr)
-
-func _build_stations_and_dummy() -> void:
-	# 1. NORTH APSE: Swirling Animated Blood Portal Vortex + 4 Co-op Ready Runes!
-	var portal_pos := Vector2(0, -320)
+	# Portal swirl inside the gate arch, drawn just below the stone arch sprite.
 	var vortex := ColorRect.new()
-	vortex.position = portal_pos - Vector2(95, 95)
-	vortex.size = Vector2(190, 190)
-	vortex.z_index = 4
+	vortex.size = Vector2(190, 200)
+	vortex.position = _village.portal_vortex_pos - Vector2(95, 70)
+	vortex.z_index = 9
+	vortex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pmat := ShaderMaterial.new()
 	pmat.shader = load("res://shaders/blood_portal.gdshader")
 	vortex.material = pmat
-	add_child(vortex)
+	vortex.modulate = Color(0.75, 0.6, 1.0)
+	_village.add_child(vortex)
 
-	# 4 Co-op Player Ready Runes around the Portal
+	# 4 co-op ready runes on the rune circle in front of the gate
+	var rune_center := Vector2(0, -1060)
+	for st in _stations:
+		if st.id == "portal":
+			rune_center = st.pos
 	for i in range(4):
-		var ang := PI * 0.22 + (PI * 0.56 / 3.0) * i
-		var rpos := portal_pos + Vector2(cos(ang), sin(ang)) * 112.0
 		var rune := Sprite2D.new()
 		rune.texture = SpriteFactory.tex_light_radial
-		rune.global_position = rpos
-		rune.scale = Vector2(0.24, 0.24)
+		rune.position = rune_center + Vector2(-96 + i * 64, 4)
+		rune.scale = Vector2(0.2, 0.2)
 		rune.modulate = Color(0.25, 0.2, 0.3, 0.4)
 		rune.z_index = 3
-		add_child(rune)
+		_village.add_child(rune)
 		_ready_runes.append(rune)
 
-	_add_station("portal", "Portal", portal_pos, Color(1.0, 0.2, 0.32), false)
-	_add_station("forge", "Schmiede", Vector2(-430, 0), Color(1.0, 0.68, 0.22), true)
-	_add_station("crypt", "Heldenkrypta", Vector2(430, 0), Color(0.42, 0.86, 1.0), true)
-	_add_station("codex", "Blutarchiv", Vector2(360, 230), Color(0.85, 0.38, 1.0), true)
-
-	# 5. SOUTH-WEST COURTYARD: Live Combat Training Dummy!
+	# Live combat training dummy in the dirt yard
+	_dummy_pos = _village.training_dummy_pos
 	_dummy_node = Node2D.new()
-	_dummy_node.global_position = _dummy_pos
-	add_child(_dummy_node)
+	_dummy_node.position = _dummy_pos
+	_village.world.add_child(_dummy_node)
 
 	var dshad := Sprite2D.new()
 	dshad.texture = SpriteFactory.tex_shadow_oval
@@ -252,7 +142,7 @@ func _build_stations_and_dummy() -> void:
 
 	_dummy_sprite = Sprite2D.new()
 	_dummy_sprite.texture = SpriteFactory.tex_training_dummy
-	_dummy_sprite.z_index = 9
+	_dummy_sprite.z_index = 10
 	var dmat := ShaderMaterial.new()
 	dmat.shader = load("res://shaders/hit_flash.gdshader")
 	dmat.set_shader_parameter("flash_amount", 0.0)
@@ -267,60 +157,29 @@ func _build_stations_and_dummy() -> void:
 	_dummy_lbl.add_theme_font_size_override("font_size", 12)
 	_dummy_lbl.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	_dummy_lbl.add_theme_constant_override("outline_size", 4)
+	_dummy_lbl.z_index = 30
 	_dummy_node.add_child(_dummy_lbl)
 
-func _add_station(id: String, title: String, pos: Vector2, col: Color, draw_crystal: bool) -> void:
-	var n := Node2D.new()
-	n.global_position = pos
-	add_child(n)
-
-	# Glowing floor runic circle
-	var ring := Sprite2D.new()
-	ring.texture = SpriteFactory.tex_light_radial
-	ring.scale = Vector2(0.75, 0.75)
-	ring.modulate = Color(col.r, col.g, col.b, 0.35)
-	ring.z_index = 2
-	n.add_child(ring)
-
-	if draw_crystal:
-		var s := Sprite2D.new()
-		if id == "forge":
-			s.texture = SpriteFactory.tex_scythe_icon
-			s.scale = Vector2(0.75, 0.75)
-		elif id == "crypt":
-			s.texture = SpriteFactory.tex_blood_shrine
-			s.scale = Vector2(0.82, 0.82)
-		else:
-			s.texture = SpriteFactory.tex_boss_chest
-			s.scale = Vector2(0.76, 0.76)
-		s.modulate = Color(1.2, 1.15, 1.15)
-		s.z_index = 8
-		n.add_child(s)
-
-	var pl := PointLight2D.new()
-	pl.texture = SpriteFactory.tex_light_radial
-	pl.texture_scale = 2.0
-	pl.color = col
-	pl.energy = 1.35
-	n.add_child(pl)
-
-	var l := Label.new()
-	l.text = title
-	l.position = Vector2(-150, -68)
-	l.custom_minimum_size = Vector2(300, 26)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 14)
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_constant_override("outline_size", 5)
-	l.z_index = 15
-	n.add_child(l)
-
-	_stations.append({"id": id, "title": title, "pos": pos, "node": n})
+func _show_toast(text: String) -> void:
+	var toast := Label.new()
+	toast.text = text
+	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast.position = Vector2(-360, 70)
+	toast.custom_minimum_size = Vector2(720, 30)
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.add_theme_font_size_override("font_size", 16)
+	toast.add_theme_color_override("font_color", Color(0.95, 0.88, 0.7))
+	toast.add_theme_constant_override("outline_size", 5)
+	_prompt_lbl.get_parent().add_child(toast)
+	var tw := create_tween()
+	tw.tween_interval(3.5)
+	tw.tween_property(toast, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(toast.queue_free)
 
 func _spawn_local_hunter() -> void:
 	_local_body = CharacterBody2D.new()
-	_local_body.global_position = Vector2(0, 120)
-	add_child(_local_body)
+	_local_body.position = _village.spawn_point
+	_village.world.add_child(_local_body)
 
 	var cs := CollisionShape2D.new()
 	var sh := CircleShape2D.new()
@@ -330,8 +189,8 @@ func _spawn_local_hunter() -> void:
 
 	var shad := Sprite2D.new()
 	shad.texture = SpriteFactory.tex_shadow_oval
-	shad.position = Vector2(0, 28)
-	shad.scale = Vector2(1.1, 1.0)
+	shad.position = Vector2(0, 0)
+	shad.scale = Vector2(1.6, 1.3)
 	shad.z_index = 5
 	_local_body.add_child(shad)
 
@@ -340,7 +199,8 @@ func _spawn_local_hunter() -> void:
 	_local_sprite.hframes = 6
 	_local_sprite.vframes = 2
 	_local_sprite.frame = 0
-	_local_sprite.scale = Vector2(0.84, 0.84)
+	_local_sprite.scale = Vector2.ONE * HUB_HERO_SCALE
+	_local_sprite.position = Vector2(0, -50)
 	_local_sprite.z_index = 10
 	_apply_avatar_tint(_local_sprite, str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
 	_local_body.add_child(_local_sprite)
@@ -354,7 +214,7 @@ func _spawn_local_hunter() -> void:
 
 	var lbl := Label.new()
 	lbl.text = str(SaveManager.data.player_name)
-	lbl.position = Vector2(-65, -56)
+	lbl.position = Vector2(-65, -118)
 	lbl.custom_minimum_size = Vector2(130, 20)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 12)
@@ -365,6 +225,12 @@ func _spawn_local_hunter() -> void:
 	_camera = Camera2D.new()
 	_camera.position_smoothing_enabled = true
 	_camera.position_smoothing_speed = 7.5
+	_camera.position = Vector2(0, -40)
+	var bounds := HubVillage.WORLD_RECT
+	_camera.limit_left = int(bounds.position.x)
+	_camera.limit_top = int(bounds.position.y) - 260
+	_camera.limit_right = int(bounds.end.x)
+	_camera.limit_bottom = int(bounds.end.y)
 	_local_body.add_child(_camera)
 
 func _apply_avatar_tint(sp: Sprite2D, cid: String, sid: String) -> void:
@@ -375,7 +241,6 @@ func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node2D:
 	var root := Node2D.new()
 	var shad := Sprite2D.new()
 	shad.texture = SpriteFactory.tex_shadow_oval
-	shad.position = Vector2(0, 28)
 	root.add_child(shad)
 	var sp := Sprite2D.new()
 	sp.name = "Sprite"
@@ -383,13 +248,14 @@ func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node2D:
 	sp.hframes = 6
 	sp.vframes = 2
 	sp.frame = 0
-	sp.scale = Vector2(0.84, 0.84)
+	sp.scale = Vector2.ONE * HUB_HERO_SCALE
+	sp.position = Vector2(0, -50)
 	sp.z_index = 10
 	_apply_avatar_tint(sp, cid, sid)
 	root.add_child(sp)
 	var lbl := Label.new()
 	lbl.text = p_name
-	lbl.position = Vector2(-65, -56)
+	lbl.position = Vector2(-65, -118)
 	lbl.custom_minimum_size = Vector2(130, 20)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 12)
@@ -430,7 +296,7 @@ func _build_hub_ui() -> void:
 	_lobby_lbl.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
 	top_bar.add_child(_lobby_lbl)
 
-	for pair in [["portal", "Welten"], ["forge", "Waffenschmiede"], ["crypt", "Helden"], ["codex", "Chronik"]]:
+	for pair in [["portal", "Welten"], ["smithy", "Schmiede"], ["heroes", "Helden"], ["chest", "Ausrüstung"], ["trophy_hall", "Chronik"]]:
 		var sid: String = pair[0]
 		var b := GothicTheme.make_gothic_button(pair[1], sid == "portal", 34)
 		b.pressed.connect(func(): _open_station(sid))
@@ -439,7 +305,7 @@ func _build_hub_ui() -> void:
 	var back_btn := GothicTheme.make_gothic_button("Zurück", false, 34)
 	back_btn.pressed.connect(func():
 		NetworkManager.disconnect_network()
-		SceneLoader.load_scene("res://scenes/ui/MainMenu.tscn", "BLOODVEIL", "Verlasse die Blut-Kathedrale...")
+		SceneLoader.load_scene("res://scenes/ui/MainMenu.tscn", "BLOODVEIL", "Verlasse Grauwacht...")
 	)
 	top_bar.add_child(back_btn)
 
@@ -639,7 +505,7 @@ func _rpc_emote(pid: int, txt: String) -> void:
 func _show_emote_bubble(parent: Node2D, txt: String) -> void:
 	var l := Label.new()
 	l.text = txt
-	l.position = Vector2(-75, -88)
+	l.position = Vector2(-75, -140)
 	l.custom_minimum_size = Vector2(150, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 14)
@@ -648,7 +514,7 @@ func _show_emote_bubble(parent: Node2D, txt: String) -> void:
 	l.z_index = 25
 	parent.add_child(l)
 	var tw := create_tween()
-	tw.tween_property(l, "position:y", -115.0, 2.0)
+	tw.tween_property(l, "position:y", -170.0, 2.0)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 2.0)
 	tw.tween_callback(l.queue_free)
 
@@ -679,8 +545,8 @@ func _on_lobby_updated() -> void:
 		if not _remote_avatars.has(pid):
 			var info: Dictionary = NetworkManager.players[pid]
 			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", "vampire_hunter")), str(info.get("skin", "default")))
-			av.global_position = Vector2(randf_range(-80, 80), 80)
-			add_child(av)
+			av.position = _village.spawn_point + Vector2(randf_range(-80, 80), 40)
+			_village.world.add_child(av)
 			_remote_avatars[pid] = av
 
 func _clear_modal() -> void:
@@ -690,13 +556,38 @@ func _clear_modal() -> void:
 func _open_station(id: String) -> void:
 	_clear_modal()
 	_active_modal.visible = true
+	if id.begins_with("world:"):
+		# waystone in front of the gate: preselect that world (Q46)
+		var biome_id := id.trim_prefix("world:")
+		if SaveManager.data.unlocked_biomes.has(biome_id):
+			NetworkManager.run_config.biome = biome_id
+		_fill_portal_ui()
+		return
 	match id:
 		"portal": _fill_portal_ui()
 		"forge": _fill_forge_ui()
-		"crypt": _fill_crypt_ui()
-		"inventory": _fill_inventory_ui()
+		"crypt", "heroes": _fill_crypt_ui()
+		"inventory", "chest": _fill_inventory_ui()
 		"codex": _fill_codex_ui()
 		"wallet": _fill_wallet_ui()
+		"smithy":
+			_modal_title.text = "SCHMIEDE  /  AUSRÜSTUNG VERBESSERN"
+			_station_ui.fill_smithy(func(): _open_station("forge"))
+		"storehouse":
+			_modal_title.text = "LAGERHAUS"
+			_station_ui.fill_storehouse()
+		"merchant":
+			_modal_title.text = "HÄNDLERSTAND"
+			_station_ui.fill_merchant()
+		"tavern":
+			_modal_title.text = "TAVERNE „ZUM GRAUEN EBER“  /  STAMMTISCH"
+			_station_ui.fill_tavern(_village.get_day_phase())
+		"board":
+			_modal_title.text = "AUFTRAGSTAFEL"
+			_station_ui.fill_board(func(): _open_station("portal"))
+		"trophy_hall":
+			_modal_title.text = "RUHMESHALLE"
+			_station_ui.fill_trophy_hall(func(): _open_station("codex"))
 
 func _fill_portal_ui() -> void:
 	_modal_title.text = "EXPEDITION  /  WELT WÄHLEN"

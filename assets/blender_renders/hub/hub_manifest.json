@@ -1,0 +1,470 @@
+{
+  "assets": {
+    "campfire": {
+      "anchor": [
+        282.6,
+        237.7
+      ],
+      "footprint_m": [
+        1.8,
+        1.8
+      ],
+      "size": [
+        588,
+        367
+      ]
+    },
+    "chest": {
+      "anchor": [
+        112.4,
+        174.0
+      ],
+      "footprint_m": [
+        1.4,
+        0.9
+      ],
+      "size": [
+        285,
+        264
+      ]
+    },
+    "hero_monument": {
+      "anchor": [
+        192.5,
+        528.1
+      ],
+      "footprint_m": [
+        2.6,
+        3.0
+      ],
+      "size": [
+        599,
+        706
+      ]
+    },
+    "merchant": {
+      "anchor": [
+        402.1,
+        407.0
+      ],
+      "footprint_m": [
+        5.6,
+        2.6
+      ],
+      "size": [
+        863,
+        634
+      ]
+    },
+    "npc_curator": {
+      "anchor": [
+        85.9,
+        249.4
+      ],
+      "footprint_m": [
+        0.6,
+        0.4
+      ],
+      "size": [
+        257,
+        290
+      ]
+    },
+    "npc_innkeeper": {
+      "anchor": [
+        86.0,
+        237.5
+      ],
+      "footprint_m": [
+        0.6,
+        0.4
+      ],
+      "size": [
+        250,
+        278
+      ]
+    },
+    "npc_merchant": {
+      "anchor": [
+        95.1,
+        247.3
+      ],
+      "footprint_m": [
+        0.6,
+        0.4
+      ],
+      "size": [
+        267,
+        288
+      ]
+    },
+    "npc_quartermaster": {
+      "anchor": [
+        91.2,
+        237.5
+      ],
+      "footprint_m": [
+        0.6,
+        0.4
+      ],
+      "size": [
+        256,
+        278
+      ]
+    },
+    "npc_smith": {
+      "anchor": [
+        86.0,
+        237.5
+      ],
+      "footprint_m": [
+        0.6,
+        0.4
+      ],
+      "size": [
+        250,
+        278
+      ]
+    },
+    "portal_gate": {
+      "anchor": [
+        583.8,
+        821.8
+      ],
+      "footprint_m": [
+        8.8,
+        2.6
+      ],
+      "size": [
+        1565,
+        1167
+      ]
+    },
+    "prop_banner": {
+      "anchor": [
+        96.1,
+        426.6
+      ],
+      "footprint_m": [
+        0.6,
+        0.6
+      ],
+      "size": [
+        407,
+        473
+      ]
+    },
+    "prop_barrels": {
+      "anchor": [
+        119.4,
+        154.6
+      ],
+      "footprint_m": [
+        1.6,
+        1.3
+      ],
+      "size": [
+        292,
+        247
+      ]
+    },
+    "prop_bench": {
+      "anchor": [
+        153.7,
+        139.0
+      ],
+      "footprint_m": [
+        2.0,
+        0.5
+      ],
+      "size": [
+        365,
+        184
+      ]
+    },
+    "prop_bush": {
+      "anchor": [
+        137.9,
+        180.0
+      ],
+      "footprint_m": [
+        1.6,
+        1.2
+      ],
+      "size": [
+        326,
+        263
+      ]
+    },
+    "prop_cart": {
+      "anchor": [
+        335.2,
+        243.6
+      ],
+      "footprint_m": [
+        3.6,
+        1.6
+      ],
+      "size": [
+        606,
+        339
+      ]
+    },
+    "prop_crates": {
+      "anchor": [
+        137.6,
+        213.8
+      ],
+      "footprint_m": [
+        1.8,
+        1.4
+      ],
+      "size": [
+        319,
+        314
+      ]
+    },
+    "prop_fence": {
+      "anchor": [
+        230.8,
+        141.4
+      ],
+      "footprint_m": [
+        3.2,
+        0.3
+      ],
+      "size": [
+        522,
+        172
+      ]
+    },
+    "prop_fence_side": {
+      "anchor": [
+        34.0,
+        264.9
+      ],
+      "footprint_m": [
+        0.3,
+        3.2
+      ],
+      "size": [
+        133,
+        419
+      ]
+    },
+    "prop_haybale": {
+      "anchor": [
+        163.3,
+        208.6
+      ],
+      "footprint_m": [
+        2.2,
+        0.9
+      ],
+      "size": [
+        370,
+        268
+      ]
+    },
+    "prop_lamppost": {
+      "anchor": [
+        53.9,
+        306.1
+      ],
+      "footprint_m": [
+        0.5,
+        0.5
+      ],
+      "size": [
+        259,
+        350
+      ]
+    },
+    "prop_pine": {
+      "anchor": [
+        231.6,
+        553.9
+      ],
+      "footprint_m": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        652,
+        666
+      ]
+    },
+    "prop_rocks": {
+      "anchor": [
+        150.0,
+        102.6
+      ],
+      "footprint_m": [
+        1.6,
+        0.9
+      ],
+      "size": [
+        266,
+        182
+      ]
+    },
+    "prop_tree": {
+      "anchor": [
+        231.5,
+        551.9
+      ],
+      "footprint_m": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        678,
+        631
+      ]
+    },
+    "prop_weapon_rack": {
+      "anchor": [
+        136.1,
+        211.2
+      ],
+      "footprint_m": [
+        2.2,
+        0.4
+      ],
+      "size": [
+        415,
+        250
+      ]
+    },
+    "quest_board": {
+      "anchor": [
+        272.6,
+        340.6
+      ],
+      "footprint_m": [
+        2.6,
+        0.7
+      ],
+      "size": [
+        642,
+        411
+      ]
+    },
+    "smithy": {
+      "anchor": [
+        550.6,
+        770.6
+      ],
+      "footprint_m": [
+        9.2,
+        4.6
+      ],
+      "size": [
+        1340,
+        954
+      ]
+    },
+    "storehouse": {
+      "anchor": [
+        508.7,
+        919.0
+      ],
+      "footprint_m": [
+        6.0,
+        6.0
+      ],
+      "size": [
+        1268,
+        1287
+      ]
+    },
+    "tavern": {
+      "anchor": [
+        573.3,
+        1017.2
+      ],
+      "footprint_m": [
+        8.4,
+        7.4
+      ],
+      "size": [
+        1559,
+        1438
+      ]
+    },
+    "trophy_hall": {
+      "anchor": [
+        596.7,
+        925.9
+      ],
+      "footprint_m": [
+        8.0,
+        6.6
+      ],
+      "size": [
+        1468,
+        1176
+      ]
+    },
+    "wall_segment": {
+      "anchor": [
+        281.9,
+        553.9
+      ],
+      "footprint_m": [
+        4.0,
+        1.4
+      ],
+      "size": [
+        846,
+        647
+      ]
+    },
+    "wall_side": {
+      "anchor": [
+        115.5,
+        701.5
+      ],
+      "footprint_m": [
+        1.4,
+        4.0
+      ],
+      "size": [
+        542,
+        892
+      ]
+    },
+    "wall_tower": {
+      "anchor": [
+        211.3,
+        988.4
+      ],
+      "footprint_m": [
+        2.4,
+        2.4
+      ],
+      "size": [
+        918,
+        1113
+      ]
+    },
+    "well": {
+      "anchor": [
+        243.5,
+        390.8
+      ],
+      "footprint_m": [
+        2.0,
+        2.0
+      ],
+      "size": [
+        599,
+        495
+      ]
+    }
+  },
+  "camera_pitch_deg": 50.0,
+  "ground_depth_factor": 0.6428,
+  "height_factor": 0.766,
+  "ppm": 128
+}
