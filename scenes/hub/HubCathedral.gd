@@ -220,9 +220,14 @@ func _animate_hero(delta: float) -> void:
 		var model := (av as Node3D).get_node_or_null("Model") as HeroAvatar3D
 		if model == null:
 			continue
-		var prev: Vector3 = av.get_meta("prev_pos", av.position)
-		model.update_motion((av.position - prev) / maxf(delta, 0.001), delta, DASH_SPEED * 0.9, false)
-		av.set_meta("prev_pos", av.position)
+		var prev: Vector3 = av.position
+		av.position = av.position.lerp(av.get_meta("target_pos", av.position), minf(1.0, delta * 12.0))
+		model.face_towards(float(av.get_meta("target_yaw", model.facing)), delta)
+		# low-pass the speed so frames between packets do not flip walk and idle
+		var vel: Vector3 = av.get_meta("smooth_vel", Vector3.ZERO)
+		vel = vel.lerp((av.position - prev) / maxf(delta, 0.001), minf(1.0, delta * 6.0))
+		av.set_meta("smooth_vel", vel)
+		model.update_motion(vel, delta, DASH_SPEED * 0.9, false)
 
 # --------------------------------------------------------------- camera ----
 
@@ -528,11 +533,10 @@ func _rpc_hub_pos(pid: int, pos: Vector2, yaw: float) -> void:
 	if pid == NetworkManager.get_local_id():
 		return
 	if _remote_avatars.has(pid):
+		# _animate_hero glides towards these every frame, so packets never cause jitter
 		var av: Node3D = _remote_avatars[pid]
-		av.position = av.position.lerp(Vector3(pos.x, 0.0, pos.y), 0.5)
-		var model := av.get_node_or_null("Model") as HeroAvatar3D
-		if model:
-			model.face_towards(yaw, 0.04)
+		av.set_meta("target_pos", Vector3(pos.x, 0.0, pos.y))
+		av.set_meta("target_yaw", yaw)
 
 func _on_lobby_updated() -> void:
 	var count := maxi(1, NetworkManager.players.size())

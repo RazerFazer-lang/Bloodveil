@@ -17,7 +17,7 @@ const SLOT_BONES := {
 	"head": "head", "chest": "chest", "boots": "shin.L", "charm": "hips", "ring": "hand.R", "relic": "spine",
 }
 ## Materials that skins recolour (the hero's cloth accents).
-const SKIN_MATERIALS := ["Hero crimson cloth", "Hero forest cloth", "Hero night violet", "Hero black cloth", "Hero cream wool"]
+const SKIN_MATERIALS := ["Hero crimson cloth", "Hero forest cloth", "Hero moss cloth", "Hero night violet", "Hero black cloth", "Hero cream wool"]
 
 var hero_id := ""
 var model: Node3D
@@ -123,6 +123,7 @@ func _apply_skin(skin_id: String) -> void:
 	if skin_id == "default" or skin_id.is_empty():
 		return
 	var tint := CharacterData.get_skin_tint(skin_id)
+	var tinted_count := 0
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		for s in range(mi.mesh.get_surface_count()):
@@ -134,6 +135,9 @@ func _apply_skin(skin_id: String) -> void:
 					tinted.emission_enabled = true
 					tinted.emission = mat.albedo_color * tint * 0.25
 				mi.set_surface_override_material(s, tinted)
+				tinted_count += 1
+	if tinted_count == 0:
+		push_warning("HeroAvatar3D: skin %s found no cloth material on %s" % [skin_id, hero_id])
 
 ## Equipment becomes visible: a gem in the rarity colour on the matching body part,
 ## and the relic as a small orb circling the hero.
@@ -152,18 +156,19 @@ func set_equipment(equipment: Dictionary) -> void:
 		var rarity := int(item.get("rarity", 0))
 		var col := EquipmentData.get_rarity_color(rarity)
 		if str(slot) == "relic":
-			_relic_orb = _gem(col, 0.07, 1.5 + rarity * 0.6)
+			_relic_orb = _gem(col, 0.05, 0.8 + rarity * 0.35)
 			_relic_orb.position = Vector3(0.5, 1.3, 0)
 			add_child(_relic_orb)
 			_gem_nodes.append(_relic_orb)
 			continue
 		var bone := str(SLOT_BONES.get(str(slot), "chest"))
 		if skeleton.find_bone(bone) < 0:
+			push_warning("HeroAvatar3D: bone %s missing on %s" % [bone, hero_id])
 			continue
 		var attach := BoneAttachment3D.new()
 		attach.bone_name = bone
 		skeleton.add_child(attach)
-		var gem := _gem(col, 0.03 + rarity * 0.004, 0.8 + rarity * 0.5)
+		var gem := _gem(col, 0.016 + rarity * 0.003, 0.35 + rarity * 0.25)
 		gem.position = _gem_offset(str(slot))
 		attach.add_child(gem)
 		_gem_nodes.append(attach)

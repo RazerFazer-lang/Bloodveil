@@ -54,13 +54,25 @@ func _ready() -> void:
 	await get_tree().process_frame
 	for model in _models:
 		var node: Node3D
-		if model.begins_with("hero:"):
+		if model.begins_with("avatar:"):
+			# avatar:<hero>:<skin> with every slot legendary, to check skins and gems
+			var parts := model.split(":")
+			var avatar := HeroAvatar3D.new()
+			var equip := {}
+			for slot in ["head", "chest", "boots", "charm", "ring", "relic"]:
+				equip[slot] = {"rarity": EquipmentData.Rarity.LEGENDARY}
+			avatar.setup(parts[1], parts[2] if parts.size() > 2 else "default", equip)
+			print("[viewer] bones: ", range(avatar.skeleton.get_bone_count()).map(func(i): return avatar.skeleton.get_bone_name(i)) if avatar.skeleton else "none")
+			node = avatar
+		elif model.begins_with("hero:"):
 			node = HubModels.hero(model.trim_prefix("hero:"))
 		else:
 			node = HubModels.instance(model)
 		add_child(node)
 		if not _anim.is_empty():
 			var player := node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if node is HeroAvatar3D:
+				player = null
 			if player and player.has_animation(_anim):
 				player.play(_anim)
 				player.seek(_anim_time, true)

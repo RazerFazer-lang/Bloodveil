@@ -37,8 +37,10 @@ static func instance(asset: String) -> Node3D:
 static func hero(hero_id: String = "") -> Node3D:
 	var path := "res://assets/models/heroes/%s.glb" % hero_id
 	if not hero_id.is_empty() and ResourceLoader.exists(path):
+		# no world-space detail here: on a moving body the noise would crawl over it
 		var rigged := (load(path) as PackedScene).instantiate() as Node3D
-		_apply_detail(rigged)
+		for child in rigged.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		return rigged
 	var packed := load(HERO_PATH) as PackedScene
 	var node := packed.instantiate() as Node3D
