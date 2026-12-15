@@ -76,7 +76,7 @@ func _build_cathedral_architecture() -> void:
 	# 2D Glow / Bloom
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
+	env.glow_enabled = bool(GraphicsSettings.quality("glow"))
 	env.glow_intensity = 0.72
 	env.glow_strength = 0.95
 	env.glow_bloom = 0.28
@@ -178,7 +178,7 @@ func _build_cathedral_architecture() -> void:
 	# Floating Cathedral Embers / Incense Dust
 	var dust := CPUParticles2D.new()
 	dust.texture = SpriteFactory.tex_particle_dot
-	dust.amount = 50
+	dust.amount = GraphicsSettings.particle_amount(50)
 	dust.lifetime = 6.0
 	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	dust.emission_rect_extents = Vector2(620, 420)

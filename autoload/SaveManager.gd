@@ -6,6 +6,8 @@ const STARTER_WEAPONS := ["crimson_scythe", "blood_daggers", "soul_orbitals", "f
 var current_slot: int = 1
 var data: Dictionary = {}
 var _profile_save_ticks: int = 0
+## Benchmarks switch this off so a measurement run never touches the player's save.
+var saving_enabled: bool = true
 
 const META_UPGRADES := {
 	"meta_hp": {"name": "Blutvitalität", "desc": "+15 Max HP pro Stufe", "max": 5, "cost": 60},
@@ -61,6 +63,10 @@ func _default_data() -> Dictionary:
 			"music_volume": 0.75,
 			"ambience_volume": 0.62,
 			"sfx_volume": 0.85,
+			"graphics_preset": "high",
+			"vsync": false,
+			"fps_limit": 0,
+			"show_fps": false,
 		}
 	}
 
@@ -93,8 +99,14 @@ func load_slot(slot: int) -> void:
 	unlock_available_biomes()
 	unlock_available_characters()
 	Localization.set_language(str(data.settings.get("language", "de")))
+	# Slot switches change VSync / frame limit; on the first load GraphicsSettings applies itself.
+	var graphics := get_node_or_null("/root/GraphicsSettings")
+	if graphics:
+		graphics.apply()
 
 func save_current() -> void:
+	if not saving_enabled:
+		return
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var path := SAVE_DIR + "slot_%d.json" % current_slot
 	var f := FileAccess.open(path, FileAccess.WRITE)
