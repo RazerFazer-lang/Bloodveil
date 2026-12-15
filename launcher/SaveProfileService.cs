@@ -15,7 +15,19 @@ public static class SaveProfileService
             return null;
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            return ParseProfile(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static SaveProfile? ParseProfile(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             var stats = root.TryGetProperty("stats", out var statsNode) ? statsNode : default;
             var loot = new List<LauncherLootItem>();
@@ -40,7 +52,7 @@ public static class SaveProfileService
                 GetInt(stats, "total_kills", 0),
                 loot);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException)
         {
             return null;
         }

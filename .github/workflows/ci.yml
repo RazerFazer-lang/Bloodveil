@@ -1,0 +1,57 @@
+name: Bloodveil CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  launcher-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build launcher
+        shell: pwsh
+        run: dotnet build launcher/Bloodveil.Launcher.csproj -c Release --nologo -warnaserror
+
+      - name: Run launcher tests (save parsing)
+        shell: pwsh
+        run: dotnet test launcher/tests/Bloodveil.Launcher.Tests/Bloodveil.Launcher.Tests.csproj -c Release --nologo
+
+  godot-smoke:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          include-templates: false
+
+      - name: Import project and boot main scene headless
+        shell: pwsh
+        run: |
+          $godot = Get-ChildItem (Join-Path $env:USERPROFILE 'godot') -Filter '*_console.exe' -File -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot console executable was not installed.' }
+          & $godot.FullName --headless --path . --editor --import --quit
+          if ($LASTEXITCODE -ne 0) { throw "Godot import failed with exit code $LASTEXITCODE." }
+          $log = Join-Path $env:RUNNER_TEMP 'godot-smoke.log'
+          & $godot.FullName --headless --path . --quit-after 300 *> $log
+          $exit = $LASTEXITCODE
+          Get-Content $log
+          if ($exit -ne 0) { throw "Godot main scene smoke run exited with code $exit." }
+          $errors = Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load'
+          if ($errors) { throw 'Godot reported script or load errors during the smoke run.' }
