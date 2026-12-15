@@ -21,3 +21,5 @@ __pycache__/
 # Local user settings and save backups
 launcher.settings.json
 Backups/
+launcher/tests/**/bin/
+launcher/tests/**/obj/
