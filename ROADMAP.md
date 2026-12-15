@@ -23,11 +23,11 @@ Diese Aufgabenliste lässt sich in GitHub und in den meisten Markdown-Editoren d
 - [ ] Alle Klassen-Skills und Evolutionspfade auf Balance und klare Tooltips prüfen
 - [ ] Soundmix und einzelne Effekte mit konsistentem Lautheitsziel finalisieren
 - [ ] Launcher-Oberfläche mit News, Versionshinweisen und Installationsstatus ausbauen
-- [ ] Windows-Build und Launcher-Update gemeinsam als nächste GitHub-Version veröffentlichen
+- [x] Windows-Build und Launcher gemeinsam als GitHub-Release v0.4.0 veröffentlichen
 
 ## Als Nächstes
 
 1. Weltstart und Heldenauswahl visuell abrunden.
 2. Kleriker, Level-up, Skill-Leiste und Lootfluss im Run prüfen.
-3. Godot-Startprüfung und Windows-Export ausführen.
-4. Release über den Launcher veröffentlichen.
+3. Neue Klasse, Lootfluss und Klerikerfähigkeiten in einem vollständigen Run prüfen.
+4. Weitere Blender-Assets für Waffen, Auren und Welten ergänzen.
