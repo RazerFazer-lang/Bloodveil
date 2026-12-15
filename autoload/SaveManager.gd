@@ -2,7 +2,7 @@ extends Node
 ## Multi-Slot Local JSON Save System + Meta-Upgrades + Settings + Backup Export
 
 const SAVE_DIR := "user://saves/"
-const STARTER_WEAPONS := ["crimson_scythe", "blood_daggers", "soul_orbitals", "frost_crossbow", "hellfire_nova"]
+const STARTER_WEAPONS := ["knight_sword", "crimson_scythe", "blood_daggers", "soul_orbitals", "frost_crossbow", "hellfire_nova"]
 var current_slot: int = 1
 var data: Dictionary = {}
 var _profile_save_ticks: int = 0
@@ -31,9 +31,9 @@ func _default_data() -> Dictionary:
 		"blood_shards": 0,
 		"wallet_history": [],
 		"profile_xp": 0,
-		"selected_character": "vampire_hunter",
+		"selected_character": CharacterData.DEFAULT_HERO,
 		"selected_skin": "default",
-		"unlocked_characters": ["vampire_hunter", "blood_mage", "frost_warden"],
+		"unlocked_characters": CharacterData.PLAYABLE.duplicate(),
 		"unlocked_skins": ["default"],
 		"unlocked_biomes": ["verdant_forest"],
 		"unlocked_weapons": STARTER_WEAPONS.duplicate(),
@@ -105,7 +105,14 @@ func load_slot(slot: int) -> void:
 	if not data.get("quests", []) is Array:
 		data["quests"] = []
 	if not data.get("unlocked_characters", []) is Array:
-		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
+		data["unlocked_characters"] = CharacterData.PLAYABLE.duplicate()
+	# the 4 main heroes are always playable; work-in-progress heroes keep their
+	# items in the save but cannot be selected
+	for hero_id in CharacterData.PLAYABLE:
+		if not data.unlocked_characters.has(hero_id):
+			data.unlocked_characters.append(hero_id)
+	if not CharacterData.is_playable(str(data.get("selected_character", ""))):
+		data["selected_character"] = CharacterData.DEFAULT_HERO
 	for character_id in data.unlocked_characters:
 		var signature_weapon := str(CharacterData.get_char(str(character_id)).get("start_weapon", ""))
 		if not signature_weapon.is_empty() and not data.unlocked_weapons.has(signature_weapon):
@@ -265,7 +272,7 @@ func unlock_available_biomes() -> bool:
 
 func unlock_available_characters() -> bool:
 	if not data.get("unlocked_characters", []) is Array:
-		data["unlocked_characters"] = ["vampire_hunter", "blood_mage", "frost_warden"]
+		data["unlocked_characters"] = CharacterData.PLAYABLE.duplicate()
 	var changed := false
 	var level := get_profile_level()
 	for character_id in CharacterData.CHARACTERS.keys():
@@ -276,7 +283,8 @@ func unlock_available_characters() -> bool:
 		if not signature_weapon.is_empty() and not data.unlocked_weapons.has(signature_weapon):
 			data.unlocked_weapons.append(signature_weapon)
 		changed = true
-		GameEvents.character_unlocked.emit(str(character_id))
+		if CharacterData.is_playable(str(character_id)):
+			GameEvents.character_unlocked.emit(str(character_id))
 	return changed
 
 func is_weapon_unlocked(weapon_id: String) -> bool:
@@ -301,7 +309,7 @@ func begin_run_loot() -> void:
 func add_equipment(item: Dictionary, hero_id: String = "") -> bool:
 	if item.is_empty() or not EquipmentData.ITEMS.has(str(item.get("id", ""))):
 		return false
-	var target_hero := hero_id if not hero_id.is_empty() else str(data.get("selected_character", "vampire_hunter"))
+	var target_hero := hero_id if not hero_id.is_empty() else str(data.get("selected_character", CharacterData.DEFAULT_HERO))
 	var item_copy := item.duplicate(true)
 	if not item_copy.has("instance_id"):
 		item_copy["instance_id"] = "%s-%d-%d" % [str(item_copy.id), Time.get_ticks_msec(), randi_range(1000, 999999)]

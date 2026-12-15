@@ -12,7 +12,7 @@ func _init(container: VBoxContainer, reopen_station: Callable) -> void:
 	reopen = reopen_station
 
 func _hero_id() -> String:
-	return str(SaveManager.data.get("selected_character", "vampire_hunter"))
+	return str(SaveManager.data.get("selected_character", CharacterData.DEFAULT_HERO))
 
 # ----------------------------------------------------------------- helpers --
 
@@ -296,7 +296,7 @@ func fill_tavern(day_phase: String) -> void:
 	if NetworkManager.is_multiplayer_active:
 		for pid in NetworkManager.players.keys():
 			var info: Dictionary = NetworkManager.players[pid]
-			var hero := CharacterData.get_char(str(info.get("character", "vampire_hunter")))
+			var hero := CharacterData.get_char(str(info.get("character", CharacterData.DEFAULT_HERO)))
 			_label(cols[0], "%s  ·  %s" % [str(info.get("name", "Jäger")), str(hero.get("name", ""))], 13, Color(0.55, 0.9, 1.0))
 	else:
 		_label(cols[0], "Du sitzt allein. Lade Freunde über das Hauptmenü in deine LAN-Runde ein.", 12)

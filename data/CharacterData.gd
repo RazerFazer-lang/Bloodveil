@@ -1,6 +1,11 @@
 class_name CharacterData
 extends RefCounted
-## 8 Playable Dark Fantasy Characters + Unlockable Achievement Skins
+## Heroes + unlockable achievement skins.
+## Only PLAYABLE heroes can be picked; the others are work in progress and stay
+## in the data (and in save files) untouched until they are rebuilt in 3D.
+
+const PLAYABLE := ["blood_knight", "crimson_cleric", "woodland_archer", "shadow_assassin"]
+const DEFAULT_HERO := "blood_knight"
 
 const CHARACTERS := {
 	"vampire_hunter": {
@@ -22,7 +27,7 @@ const CHARACTERS := {
 		"color": Color(0.35, 0.85, 1.0), "lore": "Friert ganze Wellen ein – perfekt für Koop-Zerschmettern!"
 	},
 	"woodland_archer": {
-		"id": "woodland_archer", "name": "Waldläuferin", "role": "Bogenschützin / Fernkampf",
+		"id": "woodland_archer", "name": "Bogenschütze", "role": "Fernkampf / Krit",
 		"start_weapon": "moonbow", "passive": "+22% Lauftempo & +12% Krit-Chance",
 		"hp": 105.0, "speed": 174.0, "armor": 1.0, "blood_mult": 1.0, "crit": 0.22,
 		"color": Color(0.34, 0.9, 0.46), "lore": "Liest Wind und Wurzeln. Kein Gegner kommt nah genug für einen zweiten Schlag."
@@ -34,8 +39,8 @@ const CHARACTERS := {
 		"color": Color(0.75, 0.35, 1.0), "lore": "Befehligt gefallene Knochenkrieger im Dienst des Blutes."
 	},
 	"blood_knight": {
-		"id": "blood_knight", "name": "Blutritter", "role": "Blut-Tank / Lebensraub",
-		"start_weapon": "soul_orbitals", "passive": "+60 Max HP, +5 Rüstung, +5% Lebensraub",
+		"id": "blood_knight", "name": "Krieger", "role": "Nahkampf / Tank",
+		"start_weapon": "knight_sword", "passive": "+60 Max HP, +5 Rüstung, +5% Lebensraub",
 		"hp": 180.0, "speed": 144.0, "armor": 7.0, "blood_mult": 1.20, "crit": 0.08, "lifesteal": 0.07,
 		"color": Color(0.78, 0.12, 0.22), "lore": "Ein wandelnder Blutpanzer, der im Zentrum des Sturms steht."
 	},
@@ -46,7 +51,7 @@ const CHARACTERS := {
 		"color": Color(0.35, 0.92, 0.38), "lore": "Seine alchemistischen Kolben lassen Monster in Gift platzen."
 	},
 	"shadow_assassin": {
-		"id": "shadow_assassin", "name": "Schattenassassine", "role": "Crit / Overkill-DPS",
+		"id": "shadow_assassin", "name": "Schurke", "role": "Dolche / Krit-Schaden",
 		"start_weapon": "blood_daggers", "passive": "+20% Crit-Chance, +25 Tempo, kürzerer Dash",
 		"hp": 95.0, "speed": 182.0, "armor": 1.0, "blood_mult": 1.12, "crit": 0.32,
 		"color": Color(0.95, 0.2, 0.72), "lore": "Tödlich präzise – jeder Krit zerreißt die Dunkelheit."
@@ -58,7 +63,7 @@ const CHARACTERS := {
 		"color": Color(1.0, 0.88, 0.32), "lore": "Ruft himmlische Blitze herab, die vereiste Gegner sprengen."
 	},
 	"crimson_cleric": {
-		"id": "crimson_cleric", "name": "Blut-Kleriker", "role": "Koop-Heiler / Team-Aura",
+		"id": "crimson_cleric", "name": "Priester", "role": "Heiler / Team-Aura",
 		"start_weapon": "seraphic_bell", "passive": "Heilt nahe Teammates & 2x schnellerer Grabstein-Revive!",
 		"hp": 140.0, "speed": 156.0, "armor": 4.0, "blood_mult": 1.10, "crit": 0.10, "team_heal": 3.5,
 		"color": Color(1.0, 0.62, 0.78), "lore": "Hält jede Koop-Gruppe selbst im Blutmond am Leben."
@@ -76,12 +81,15 @@ const SKINS := {
 
 const UNLOCK_LEVELS := {
 	"vampire_hunter": 1, "blood_mage": 1, "frost_warden": 1,
-	"woodland_archer": 2, "blood_knight": 3, "crimson_cleric": 4,
-	"necromancer": 5, "plague_doctor": 6, "shadow_assassin": 7, "storm_inquisitor": 8,
+	"woodland_archer": 1, "blood_knight": 1, "crimson_cleric": 1,
+	"necromancer": 5, "plague_doctor": 6, "shadow_assassin": 1, "storm_inquisitor": 8,
 }
 
 static func get_char(id: String) -> Dictionary:
-	return CHARACTERS.get(id, CHARACTERS["vampire_hunter"])
+	return CHARACTERS.get(id, CHARACTERS[DEFAULT_HERO])
+
+static func is_playable(id: String) -> bool:
+	return PLAYABLE.has(id)
 
 static func get_skin_tint(id: String) -> Color:
 	var s: Dictionary = SKINS.get(id, SKINS["default"])

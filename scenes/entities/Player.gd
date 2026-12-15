@@ -7,7 +7,7 @@ extends CharacterBody2D
 var peer_id: int = 1
 var is_local: bool = true
 var player_name: String = "Vampirjäger"
-var char_id: String = "vampire_hunter"
+var char_id: String = CharacterData.DEFAULT_HERO
 var skin_id: String = "default"
 
 var max_hp: float = 120.0
@@ -496,7 +496,7 @@ func _fire_weapon(w: Dictionary, combo_dmg: float) -> void:
 	AudioSynth.play_weapon(str(w.id))
 
 	match str(w.id):
-		"crimson_scythe":
+		"crimson_scythe", "knight_sword":
 			_atk_anim_timer = 0.34
 			for i in range(cnt):
 				var ang_off := (TAU / float(maxi(1, cnt))) * i if bool(w.evolved) else (PI * float(i % 2))

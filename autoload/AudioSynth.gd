@@ -323,6 +323,7 @@ func _setting_db(key: String, default_value: float, multiplier: float) -> float:
 func play_weapon(wid: String) -> void:
 	match wid:
 		"crimson_scythe": _play_key("scythe", randf_range(0.92, 1.08), -7.5)
+		"knight_sword": _play_key("scythe", randf_range(0.78, 0.9), -7.0)
 		"blood_daggers": _play_key("dagger", randf_range(0.95, 1.18), -10.5)
 		"frost_crossbow": _play_key("frost", randf_range(0.95, 1.15), -9.0)
 		"moonbow": _play_key("bow", randf_range(0.94, 1.08), -9.0)

@@ -181,6 +181,7 @@ func _ready() -> void:
 	}
 	ability_icons = {
 		"crimson_scythe": tex_scythe_icon,
+		"knight_sword": tex_scythe_icon,
 		"blood_daggers": tex_dagger,
 		"soul_orbitals": tex_soul_blade,
 		"frost_crossbow": tex_frost_bolt,

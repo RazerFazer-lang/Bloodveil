@@ -575,7 +575,7 @@ func _on_lobby_updated() -> void:
 			continue
 		if not _remote_avatars.has(pid):
 			var info: Dictionary = NetworkManager.players[pid]
-			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", "vampire_hunter")), str(info.get("skin", "default")))
+			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", CharacterData.DEFAULT_HERO)), str(info.get("skin", "default")))
 			av.position = _world.spawn_point + Vector3(randf_range(-1.2, 1.2), 0, 0.6)
 			_world.add_child(av)
 			_remote_avatars[pid] = av
@@ -1205,7 +1205,7 @@ func _fill_crypt_ui() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	_modal_content.add_child(grid)
-	for cid in CharacterData.CHARACTERS.keys():
+	for cid in CharacterData.PLAYABLE:
 		var char_key := str(cid)
 		var definition: Dictionary = CharacterData.CHARACTERS[char_key]
 		var unlocked: bool = SaveManager.data.unlocked_characters.has(char_key)
@@ -1313,7 +1313,7 @@ func _fill_crypt_ui() -> void:
 		s_row.add_child(skin_button)
 
 func _fill_inventory_ui() -> void:
-	var hero_id := str(SaveManager.data.get("selected_character", "vampire_hunter"))
+	var hero_id := str(SaveManager.data.get("selected_character", CharacterData.DEFAULT_HERO))
 	var hero: Dictionary = CharacterData.get_char(hero_id)
 	_modal_title.text = "JÄGERAUSRÜSTUNG  /  " + str(hero.get("name", hero_id)).to_upper()
 	var intro := Label.new()

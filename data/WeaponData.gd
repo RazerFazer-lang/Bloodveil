@@ -52,6 +52,7 @@ const PASSIVES := {
 }
 
 const EVOLUTIONS := {
+	"knight_sword": {"passive": "blood_heart", "evo_name": "KLINGE DES BLUTEIDS", "desc": "Rundumhiebe, die alles im Umkreis aufreißen und den Krieger heilen!"},
 	"crimson_scythe": {"passive": "blood_heart", "evo_name": "SENSE DES BLUTMONDS", "desc": "Riesige 360°-Blutsensen, die sofort 4 Stapel Blutung & Lebensraub auslösen!"},
 	"blood_daggers": {"passive": "shadow_boots", "evo_name": "PHANTOM-DOLCHSTURM", "desc": "Endloser Fächer aus durchschlagenden Blutdolchen mit Mega-Crit!"},
 	"soul_orbitals": {"passive": "soul_lantern", "evo_name": "EWIGER SEELENWIRBEL", "desc": "Rasend schnelle 8er-Klingen-Barriere mit Fluch & Blutung!"},
@@ -70,6 +71,13 @@ static func get_all_weapons() -> Dictionary:
 			"level": 0, "max_level": 8, "evolved": false,
 			"damage": 24.0, "cooldown": 1.25, "area": 1.0, "count": 1, "bleed_stacks": 2, "crit_bonus": 0.08,
 			"color": Color(1.0, 0.15, 0.28),
+		},
+		"knight_sword": {
+			"id": "knight_sword", "name": "Breitschwert", "category": "melee", "element": "blood",
+			"desc": "Wuchtiger Schwerthieb vor dem Krieger (+1 Blutung).", "evo_hint": "Evo mit: Blutherz",
+			"level": 0, "max_level": 8, "evolved": false,
+			"damage": 30.0, "cooldown": 1.1, "area": 1.1, "count": 1, "bleed_stacks": 1, "crit_bonus": 0.05,
+			"color": Color(0.9, 0.85, 0.75),
 		},
 		"blood_daggers": {
 			"id": "blood_daggers", "name": "Blutdolche", "category": "projectile", "element": "blood",
