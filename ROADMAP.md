@@ -5,15 +5,15 @@ Diese Datei ist als Einstieg für einen neuen Chat gedacht. Aufgaben lassen sich
 ## Stand am 15.12.2026
 
 - GitHub: `RazerFazer-lang/Bloodveil`, Branch `main`.
-- Letzter veröffentlichter Stand vor den aktuellen lokalen Änderungen: `v0.4.1`.
+- Letzter veröffentlichter Stand: `v0.4.2`.
 - Release-Pipeline: GitHub Actions importiert das Godot-Projekt, exportiert Windows x64, publiziert den selbstaktualisierenden WPF-Launcher und hängt beide ZIPs an ein GitHub-Release.
 - Launcher liegt in `launcher/`; Spiel-Start, GitHub-Feed, SHA-256-Prüfung, Spielinstallation, Launcher-Selbstupdate, Patchnotes und lokales Save-Backup sind vorhanden.
-- Neu lokal ergänzt: Launcher-Schaltfläche „Letzte Beute ansehen“ liest `last_run_loot` aus Slot 1 und zeigt Seltenheit, Ausrüstungsplatz und Bonus. Launcher-Build war erfolgreich, 0 Warnungen / 0 Fehler. Diese Änderung ist noch nicht veröffentlicht.
+- v0.4.2: Launcher-Schaltfläche „Letzte Beute ansehen“ liest `last_run_loot` aus Slot 1 und zeigt Seltenheit, Ausrüstungsplatz und Bonus. Spielinstallationen werden in unveränderliche Versionsordner entpackt; dadurch wird bei Updates kein möglicherweise laufendes Spiel überschrieben. GitHub Actions hat beide Windows-Pakete erfolgreich gebaut und veröffentlicht.
 - Lokale Portrait-Experimente unter `blender/hero_portraits/` und `assets/blender_renders/portrait_*.png` sind untracked. Vor einem Commit prüfen, ob sie gewollt sind; nicht versehentlich alle Experimente einchecken.
 
 ## Als Nächstes
 
-- [ ] Launcher v0.4.2 fertigstellen: Oberfläche mit einem echten Save testen, Loot-Fenster auf kleine und lange Beutel prüfen, Release bauen und veröffentlichen.
+- [ ] Launcher-Lootfenster mit einem echten Save testen; kleine und lange Beutel sowie Seltenheitsfarben visuell prüfen.
 - [ ] Weltauswahl im Spiel und Launcher visuell aufeinander abstimmen; Weltenvorschau, Wetter, Boss und empfohlene Stufe müssen aus `BiomeData.gd` stammen.
 - [ ] Einen kompletten Run mit jeder Rolle durchspielen: Startausrüstung, aktive und passive Skills, Level-up, Drops, Truhen, automatische Beuteaufnahme und Endabrechnung prüfen.
 - [ ] Koop-Lootverteilung, Endtruhe und Ausrüstungswechsel in einer vollständigen Runde verifizieren.
@@ -41,13 +41,13 @@ Alle neuen sichtbaren 3D-Inhalte (Waffen, Relikte, Rüstungen, Bäume, Felsen, W
 
 - [x] Eigenständiger Windows-Launcher mit GitHub-Updateprüfung und SHA-256-Verifikation.
 - [x] Installation und Start des Spiels über den Launcher; lokaler Entwicklerstart bleibt verfügbar.
-- [x] Windows-Spiel und selbstständiger Launcher als GitHub-Release v0.4.1 veröffentlicht.
+- [x] Windows-Spiel und selbstständiger Launcher als GitHub-Release v0.4.2 veröffentlicht.
 - [x] Koop-Runs mit mehreren Helden, Welten, Schwierigkeitsgraden und Weltbossen.
 - [x] Heldeninventar, Ausrüstung, Seltenheitsstufen, Truhen und automatische Beuteaufnahme am Run-Ende.
 - [x] Weltbezogene Blender-Landmarken, Partikel und Wettereffekte.
 - [x] Aktive und passive Skills mit Icons sowie sichtbare Skill-Leiste im Run.
 - [x] Launcher zeigt Update-/Installationsstatus, Profilwerte, Patchnotes und bietet Save-Backup.
-- [x] Neue lokale Launcher-Ansicht für die Beute des letzten Runs (noch nicht veröffentlicht).
+- [x] Launcher-Ansicht für die Beute des letzten Runs.
 
 ## Übergabehinweise für neue Chats
 
