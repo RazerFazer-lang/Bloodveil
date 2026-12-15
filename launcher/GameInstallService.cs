@@ -25,7 +25,13 @@ public static class GameInstallService
             if (data is null || string.IsNullOrWhiteSpace(data.Version) || string.IsNullOrWhiteSpace(data.ExecutableRelativePath))
                 return null;
 
-            var versionRoot = Path.GetFullPath(Path.Combine(versionsRoot, SafeSegment(data.Version)));
+            // Version installs are immutable so an already running game never locks
+            // the folder that an update needs to replace. Older launcher manifests
+            // do not have VersionDirectory, so keep their original layout readable.
+            var versionDirectory = string.IsNullOrWhiteSpace(data.VersionDirectory)
+                ? SafeSegment(data.Version)
+                : SafeSegment(data.VersionDirectory);
+            var versionRoot = Path.GetFullPath(Path.Combine(versionsRoot, versionDirectory));
             if (!IsWithin(versionRoot, versionsRoot))
                 return null;
             var executable = Path.GetFullPath(Path.Combine(versionRoot, data.ExecutableRelativePath));
@@ -70,15 +76,19 @@ public static class GameInstallService
             if (executable is null)
                 throw new InvalidDataException($"Das Update enthält keine {GameExecutableName}-Datei.");
 
-            var versionRoot = Path.Combine(versionsRoot, safeVersion);
-            if (Directory.Exists(versionRoot))
-                Directory.Delete(versionRoot, recursive: true);
+            // Never delete/overwrite an installed version folder: the game may
+            // still be running from it, or a previous install may have left it locked.
+            // Publish each verified extraction into its own immutable directory and
+            // switch current.json only after the complete game is ready.
+            var versionDirectory = safeVersion + "-" + Guid.NewGuid().ToString("N")[..8];
+            var versionRoot = Path.Combine(versionsRoot, versionDirectory);
             Directory.Move(stagingRoot, versionRoot);
 
             var installedExe = Path.GetFullPath(Path.Combine(versionRoot, Path.GetRelativePath(stagingRoot, executable)));
             var installInfo = new GameInstallInfo
             {
                 Version = release.TagName,
+                VersionDirectory = versionDirectory,
                 ExecutableRelativePath = Path.GetRelativePath(versionRoot, installedExe),
                 InstalledAtUtc = DateTimeOffset.UtcNow,
                 ExecutablePath = installedExe,
@@ -234,6 +244,7 @@ public static class GameInstallService
         var serialized = JsonSerializer.Serialize(new GameInstallInfo
         {
             Version = info.Version,
+            VersionDirectory = info.VersionDirectory,
             ExecutableRelativePath = info.ExecutableRelativePath,
             InstalledAtUtc = info.InstalledAtUtc,
         }, JsonOptions);
@@ -259,6 +270,7 @@ public static class GameInstallService
 public sealed class GameInstallInfo
 {
     public string Version { get; set; } = "";
+    public string VersionDirectory { get; set; } = "";
     public string ExecutableRelativePath { get; set; } = "";
     public DateTimeOffset InstalledAtUtc { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]

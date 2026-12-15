@@ -18,12 +18,27 @@ public static class SaveProfileService
             using var document = JsonDocument.Parse(File.ReadAllText(path));
             var root = document.RootElement;
             var stats = root.TryGetProperty("stats", out var statsNode) ? statsNode : default;
+            var loot = new List<LauncherLootItem>();
+            if (root.TryGetProperty("last_run_loot", out var lootNode) && lootNode.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in lootNode.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+                    loot.Add(new LauncherLootItem(
+                        GetString(item, "name", "Unbekanntes Relikt"),
+                        GetString(item, "bonus_text", "Kein Bonus angegeben"),
+                        GetInt(item, "rarity", 0),
+                        GetString(item, "slot", "relic")));
+                }
+            }
             return new SaveProfile(
                 GetString(root, "player_name", "Vampirjäger"),
                 GetInt(root, "gold", 0),
                 GetInt(stats, "total_runs", 0),
                 GetInt(stats, "total_wins", 0),
-                GetInt(stats, "total_kills", 0));
+                GetInt(stats, "total_kills", 0),
+                loot);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -52,4 +67,5 @@ public static class SaveProfileService
             ? number : fallback;
 }
 
-public sealed record SaveProfile(string PlayerName, int Gold, int Runs, int Wins, int Kills);
+public sealed record SaveProfile(string PlayerName, int Gold, int Runs, int Wins, int Kills, IReadOnlyList<LauncherLootItem> LastRunLoot);
+public sealed record LauncherLootItem(string Name, string Bonus, int Rarity, string Slot);

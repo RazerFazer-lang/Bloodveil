@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private bool _busy;
 
     private static string CurrentLauncherVersion
-        => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.4.0";
+        => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.4.2";
 
     public MainWindow()
     {
@@ -61,11 +61,13 @@ public partial class MainWindow : Window
         {
             ProfileLabel.Text = "Vampirjäger";
             StatsLabel.Text = "Noch keine Runs aufgezeichnet";
+            LastLootButton.Visibility = Visibility.Collapsed;
         }
         else
         {
             ProfileLabel.Text = profile.PlayerName;
             StatsLabel.Text = $"{profile.Runs} Runs  ·  {profile.Wins} Siege  ·  {profile.Kills:N0} Kills  ·  {profile.Gold:N0} Gold";
+            LastLootButton.Visibility = profile.LastRunLoot.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         RefreshActionButtons();
@@ -301,6 +303,19 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(url) && HasReleaseFeed())
             url = $"{ReleasePageBase}{_settings.GitHubOwner}/{_settings.GitHubRepository}/releases";
         OpenUrl(url);
+    }
+
+    private void LastLoot_Click(object sender, RoutedEventArgs e)
+    {
+        var profile = SaveProfileService.ReadProfile();
+        if (profile is null || profile.LastRunLoot.Count == 0)
+        {
+            LastLootButton.Visibility = Visibility.Collapsed;
+            StatusLabel.Text = "Noch keine Beute aus deinem letzten Run gespeichert.";
+            return;
+        }
+
+        new LootWindow(profile.LastRunLoot) { Owner = this }.ShowDialog();
     }
 
     private void OpenGameFolder_Click(object sender, RoutedEventArgs e)
