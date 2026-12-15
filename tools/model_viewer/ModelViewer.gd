@@ -1,10 +1,16 @@
 extends Node3D
-## Checks exported hub models from four sides without playing.
-## Run: godot --path . --resolution 1280x720 res://tools/model_viewer/ModelViewer.tscn -- --models=smithy,hero --out=C:/temp/view
-## Writes <out>_<model>_<yaw>.png for yaw 0, 90, 180, 270.
+## Checks exported models from four sides without playing.
+## Run: godot --path . --resolution 1280x720 res://tools/model_viewer/ModelViewer.tscn -- --models=smithy,hero:blood_knight --out=C:/temp/view
+##   hub models by name; heroes as hero:<id>, optionally with --anim=walk:0.25 (clip:seconds)
+##   --yaws=0,90,180,270  camera angles; --zoom=1.0 (smaller = closer)
+## Writes <out>_<model>_<yaw>.png
 
 var _models: PackedStringArray = ["smithy"]
 var _out := "user://view"
+var _anim := ""
+var _anim_time := 0.0
+var _yaws: Array = [0, 90, 180, 270]
+var _zoom := 1.0
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -12,6 +18,14 @@ func _ready() -> void:
 			_models = arg.trim_prefix("--models=").split(",")
 		elif arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--anim="):
+			var parts := arg.trim_prefix("--anim=").split(":")
+			_anim = parts[0]
+			_anim_time = parts[1].to_float() if parts.size() > 1 else 0.0
+		elif arg.begins_with("--yaws="):
+			_yaws = Array(arg.trim_prefix("--yaws=").split(",")).map(func(v): return v.to_int())
+		elif arg.begins_with("--zoom="):
+			_zoom = arg.trim_prefix("--zoom=").to_float()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
@@ -39,18 +53,30 @@ func _ready() -> void:
 	add_child(cam)
 	await get_tree().process_frame
 	for model in _models:
-		var node: Node3D = HubModels.hero() if model == "hero" else HubModels.instance(model)
+		var node: Node3D
+		if model.begins_with("hero:"):
+			node = HubModels.hero(model.trim_prefix("hero:"))
+		else:
+			node = HubModels.instance(model)
 		add_child(node)
+		if not _anim.is_empty():
+			var player := node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if player and player.has_animation(_anim):
+				player.play(_anim)
+				player.seek(_anim_time, true)
+				player.pause()
+			elif player:
+				print("[viewer] clips: ", player.get_animation_list())
 		var aabb := _aabb(node)
-		var radius := maxf(aabb.size.length() * 0.62, 2.0)
+		var radius := maxf(aabb.size.length() * 0.62, 1.2) * _zoom
 		var center := aabb.get_center()
-		for yaw in [0, 90, 180, 270]:
+		for yaw in _yaws:
 			var dir := Vector3(sin(deg_to_rad(yaw)), 0.0, cos(deg_to_rad(yaw)))
-			cam.position = center + dir * radius * cos(deg_to_rad(35.0)) + Vector3.UP * radius * sin(deg_to_rad(35.0))
+			cam.position = center + dir * radius * cos(deg_to_rad(25.0)) + Vector3.UP * radius * sin(deg_to_rad(25.0))
 			cam.look_at(center)
 			for i in range(8):
 				await get_tree().process_frame
-			var path := "%s_%s_%d.png" % [_out, model, yaw]
+			var path := "%s_%s_%d.png" % [_out, model.replace(":", "-"), yaw]
 			get_viewport().get_texture().get_image().save_png(path)
 			print("[viewer] ", path)
 		node.queue_free()

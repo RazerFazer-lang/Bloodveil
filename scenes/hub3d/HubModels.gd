@@ -32,7 +32,14 @@ static func instance(asset: String) -> Node3D:
 	_apply_detail(node)
 	return node
 
-static func hero() -> Node3D:
+## The new rigged heroes (blender/generate_heroes_3d.py) by hero id; falls back to
+## the old stand-in model for heroes that have no 3D model yet.
+static func hero(hero_id: String = "") -> Node3D:
+	var path := "res://assets/models/heroes/%s.glb" % hero_id
+	if not hero_id.is_empty() and ResourceLoader.exists(path):
+		var rigged := (load(path) as PackedScene).instantiate() as Node3D
+		_apply_detail(rigged)
+		return rigged
 	var packed := load(HERO_PATH) as PackedScene
 	var node := packed.instantiate() as Node3D
 	_apply_detail(node)
