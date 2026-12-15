@@ -22,4 +22,12 @@ func _ready() -> void:
 	for i in range(3):
 		await get_tree().process_frame
 	print("[hub-test] prompt: ", hub._prompt_lbl.text)
+	# walk checks: camera-relative movement and building colliders
+	for yaw in [0.0, PI / 2]:
+		hub._local_body.position = hub._world.spawn_point
+		hub._cam_yaw = yaw
+		Input.action_press("move_up")
+		await get_tree().create_timer(4.0).timeout
+		Input.action_release("move_up")
+		print("[hub-test] walk up, yaw=%.2f -> %s" % [yaw, hub._local_body.position])
 	get_tree().quit()

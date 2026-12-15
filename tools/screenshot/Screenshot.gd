@@ -3,6 +3,7 @@ extends Node
 ##
 ## Run:  godot --path . --resolution 2560x1440 res://tools/screenshot/Screenshot.tscn -- --scene=res://scenes/hub/HubCathedral.tscn --out=C:/temp/hub.png
 ## Args (after "--"): --scene=<res path>  --out=<png>  --wait=<seconds>  --zoom=<camera zoom>
+##   --preset=low|medium|high  --uncapped=1 (VSync and FPS limit off, for measuring)
 ##   --hook=<method>:<value>  calls that method on the scene every frame (e.g. screenshot_time:0.8)
 
 var _scene_path := "res://scenes/hub/HubCathedral.tscn"
@@ -24,10 +25,15 @@ func _ready() -> void:
 			"out": _out_path = parts[1]
 			"wait": _wait = maxf(0.5, parts[1].to_float())
 			"zoom": _zoom = parts[1].to_float()
+			"preset": SaveManager.data.settings["graphics_preset"] = parts[1]
+			"uncapped":
+				SaveManager.data.settings["vsync"] = false
+				SaveManager.data.settings["fps_limit"] = 0
 			"hook":
 				var hv := parts[1].split(":")
 				_hooks.append([hv[0], hv[1].to_float() if hv.size() > 1 else 0.0])
 	SaveManager.saving_enabled = false
+	GraphicsSettings.apply()  # after --preset / --uncapped
 	AudioServer.set_bus_mute(0, true)
 	add_child((load(_scene_path) as PackedScene).instantiate())
 

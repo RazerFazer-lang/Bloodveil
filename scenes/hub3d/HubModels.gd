@@ -36,6 +36,11 @@ static func hero() -> Node3D:
 	var packed := load(HERO_PATH) as PackedScene
 	var node := packed.instantiate() as Node3D
 	_apply_detail(node)
+	# The stand-in hero's scythe blade floats beside the pole in the source
+	# model; hide it until the real hero models arrive (phase 4).
+	var blade := node.find_child("Hero_ScytheBlade", true, false) as Node3D
+	if blade:
+		blade.visible = false
 	return node
 
 static func _apply_detail(root: Node) -> void:
