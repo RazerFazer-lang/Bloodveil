@@ -108,7 +108,7 @@ func _ready() -> void:
 func _setup_environment_and_arena() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
+	env.glow_enabled = bool(GraphicsSettings.quality("glow"))
 	env.glow_intensity = 0.65
 	env.glow_strength = 0.95
 	env.glow_bloom = 0.25
@@ -137,6 +137,7 @@ func _setup_environment_and_arena() -> void:
 	blood_layer.gore_scale = float(SaveManager.data.settings.get("gore_scale", 1.0))
 	add_child(blood_layer)
 
+	var torch_lights := bool(GraphicsSettings.quality("torch_lights"))
 	var step := 480
 	var lim := int(arena_half_size) - 240
 	for gx in range(-lim, lim + 1, step):
@@ -149,6 +150,8 @@ func _setup_environment_and_arena() -> void:
 			t.global_position = Vector2(gx, gy)
 			t.z_index = 7
 			add_child(t)
+			if not torch_lights:
+				continue
 			var pl := PointLight2D.new()
 			pl.texture = SpriteFactory.tex_light_radial
 			pl.texture_scale = 2.2
@@ -220,7 +223,7 @@ func _spawn_players() -> void:
 	var weather_particles := CPUParticles2D.new()
 	var biome_particle_texture: Texture2D = SpriteFactory.get_biome_particle(str(biome_def.get("particle_texture", "")))
 	weather_particles.texture = _make_rain_streak_texture() if is_rain and biome_particle_texture == SpriteFactory.tex_particle_dot else biome_particle_texture
-	weather_particles.amount = int(weather_settings.get("amount", 65))
+	weather_particles.amount = GraphicsSettings.particle_amount(int(weather_settings.get("amount", 65)))
 	weather_particles.lifetime = float(weather_settings.get("lifetime", 5.5))
 	weather_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	weather_particles.emission_rect_extents = Vector2(720, 420)
@@ -736,7 +739,7 @@ func _spawn_vfx_sparks(vfx_kind: String, pos: Vector2, radius: float, tint: Colo
 	burst.global_position = pos
 	burst.z_index = 17
 	burst.texture = SpriteFactory.tex_particle_dot
-	burst.amount = 56 if vfx_kind == "hellfire_nova" or vfx_kind == "lightning_strike" else 40
+	burst.amount = GraphicsSettings.particle_amount(56 if vfx_kind == "hellfire_nova" or vfx_kind == "lightning_strike" else 40)
 	burst.lifetime = 0.48
 	burst.one_shot = true
 	burst.explosiveness = 0.88

@@ -21,12 +21,14 @@ config/icon="res://icon.svg"
 GameEvents="*res://autoload/GameEvents.gd"
 Localization="*res://autoload/Localization.gd"
 SaveManager="*res://autoload/SaveManager.gd"
+GraphicsSettings="*res://autoload/GraphicsSettings.gd"
 GothicTheme="*res://autoload/GothicTheme.gd"
 SpriteFactory="*res://autoload/SpriteFactory.gd"
 AudioSynth="*res://autoload/AudioSynth.gd"
 AchievementManager="*res://autoload/AchievementManager.gd"
 SceneLoader="*res://autoload/SceneLoader.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
+PerfOverlay="*res://autoload/PerfOverlay.gd"
 
 [display]
 

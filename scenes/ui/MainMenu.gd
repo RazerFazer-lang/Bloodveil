@@ -306,8 +306,8 @@ func _refresh_lan_list() -> void:
 func _build_settings_modal() -> void:
 	_settings_panel = PanelContainer.new()
 	_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_settings_panel.position = Vector2(-270, -195)
-	_settings_panel.custom_minimum_size = Vector2(540, 390)
+	_settings_panel.position = Vector2(-270, -290)
+	_settings_panel.custom_minimum_size = Vector2(540, 580)
 	_settings_panel.visible = false
 	_settings_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, GothicTheme.COL_BG_DARK, 1, 20))
 	add_child(_settings_panel)
@@ -336,9 +336,57 @@ func _build_settings_modal() -> void:
 	ann_cb.toggled.connect(func(on): SaveManager.data.settings.announcer_enabled = on; SaveManager.save_current())
 	v.add_child(ann_cb)
 
+	_build_graphics_options(v)
+
 	var close_b := GothicTheme.make_gothic_button("Speichern & Schließen", true, 42)
 	close_b.pressed.connect(func(): SaveManager.save_current(); _settings_panel.visible = false)
 	v.add_child(close_b)
+
+func _build_graphics_options(parent: Control) -> void:
+	var head := Label.new()
+	head.text = "Grafik"
+	head.add_theme_font_size_override("font_size", 16)
+	head.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
+	parent.add_child(head)
+
+	var preset_opt := OptionButton.new()
+	for preset_id in GraphicsSettings.PRESET_ORDER:
+		preset_opt.add_item(GraphicsSettings.PRESET_NAMES[preset_id])
+	preset_opt.selected = GraphicsSettings.PRESET_ORDER.find(GraphicsSettings.get_preset_id())
+	preset_opt.item_selected.connect(func(idx): GraphicsSettings.set_setting("graphics_preset", GraphicsSettings.PRESET_ORDER[idx]))
+	_add_option_row(parent, "Grafikstufe (wirkt ab dem nächsten Lauf)", preset_opt)
+
+	var limit_opt := OptionButton.new()
+	for fps in GraphicsSettings.FPS_LIMITS:
+		limit_opt.add_item("Unbegrenzt" if fps == 0 else "%d FPS" % fps)
+	limit_opt.selected = maxi(0, GraphicsSettings.FPS_LIMITS.find(int(GraphicsSettings.get_setting("fps_limit"))))
+	limit_opt.item_selected.connect(func(idx): GraphicsSettings.set_setting("fps_limit", GraphicsSettings.FPS_LIMITS[idx]))
+	_add_option_row(parent, "Bildraten-Limit", limit_opt)
+
+	var vsync_cb := CheckBox.new()
+	vsync_cb.text = "VSync"
+	vsync_cb.button_pressed = bool(GraphicsSettings.get_setting("vsync"))
+	vsync_cb.toggled.connect(func(on): GraphicsSettings.set_setting("vsync", on))
+	parent.add_child(vsync_cb)
+
+	var fps_cb := CheckBox.new()
+	fps_cb.text = "FPS-Anzeige (F3)"
+	fps_cb.button_pressed = bool(GraphicsSettings.get_setting("show_fps"))
+	fps_cb.toggled.connect(func(on): GraphicsSettings.set_setting("show_fps", on))
+	GraphicsSettings.settings_changed.connect(func():
+		if is_instance_valid(fps_cb):
+			fps_cb.set_pressed_no_signal(bool(GraphicsSettings.get_setting("show_fps"))))
+	parent.add_child(fps_cb)
+
+func _add_option_row(parent: Control, label_txt: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = label_txt
+	l.custom_minimum_size = Vector2(250, 24)
+	row.add_child(l)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
 
 func _add_slider(parent: Control, label_txt: String, key: String, min_v: float, max_v: float) -> void:
 	var row := HBoxContainer.new()
