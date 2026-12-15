@@ -1,30 +1,42 @@
-extends Node2D
-## Grand Walkable 2D Gothic Cathedral Sanctuary Lobby (Singleplayer & 4-Player LAN Co-op!)
-## - Architectural Nave: Checkered Gothic stone, Crimson Gold-Trimmed Carpet, Pillars with Collisions, Stained-Glass Light Shafts
-## - Animated Swirling Blood Portal Vortex + 4 Co-op Ready Runes
-## - Interactive Wings: Portal, Obsidian Forge, Hero Crypt, Blood Archive & Live Combat Training Dummy (Left-Click to test!)
-## - LAN Quick-Emotes [1-4] with floating speech bubbles!
+extends Node3D
+## Grauwacht: walkable 3D fortress-village hub (singleplayer and 4-player LAN co-op).
+## - HubWorld3D builds the village from Blender models with sun, shadows and day-night
+## - Rotatable follow camera (right mouse / R,F), zoom with the mouse wheel
+## - Stations: portal, quest board, smithy, merchant, storehouse, tavern, hall of fame,
+##   hero monument, gear chest and one waystone per world
+## - Training dummy (left click), LAN emotes [1-4]
 
-var _village: HubVillage
+var _world: HubWorld3D
 var _station_ui: HubStationUI
-var _local_body: CharacterBody2D
-var _local_sprite: Sprite2D
-var _remote_avatars: Dictionary = {} # peer_id -> Node2D
-var _camera: Camera2D
+var _local_body: CharacterBody3D
+var _local_model: Node3D
+var _remote_avatars: Dictionary = {} # peer_id -> Node3D
+var _camera: Camera3D
 var _stations: Array[Dictionary] = []
-var _torches: Array[PointLight2D] = []
-var _ready_runes: Array[Sprite2D] = []
+var _ready_runes: Array[MeshInstance3D] = []
+
+# Camera rig
+var _cam_target := Vector3.ZERO
+var _cam_yaw := 0.0
+var _cam_pitch := deg_to_rad(52.0)
+var _cam_dist := 15.0
+var _cam_dragging := false
+
+# Hero animation (parts of the exported hero model)
+var _rig: Dictionary = {}
+var _rig_rest: Dictionary = {}
+var _walk_phase := 0.0
+var _facing := 0.0
 
 # Training Dummy
-var _dummy_node: Node2D
-var _dummy_sprite: Sprite2D
-var _dummy_pos := Vector2(-370, 220)
+var _dummy: Node3D
+var _dummy_pos := Vector3.ZERO
 var _dummy_flash: float = 0.0
 var _dummy_shake: float = 0.0
 var _dummy_attack_cd: float = 0.0
 var _dummy_dps_total: int = 0
 var _dummy_dps_timer: float = 0.0
-var _dummy_lbl: Label
+var _dummy_lbl: Label3D
 
 # UI
 var _active_modal: PanelContainer
@@ -36,10 +48,9 @@ var _prompt_lbl: Label
 var _portal_selected_biome: String = "verdant_forest"
 var _forge_selected_weapon: String = "frost_crossbow"
 var _sync_timer: float = 0.0
-var _bob_time: float = 0.0
 var _hub_atk_timer: float = 0.0
 var _dash_timer: float = 0.0
-var _dash_dir: Vector2 = Vector2.RIGHT
+var _dash_dir := Vector3.FORWARD
 var _codex_category: String = "Alle"
 var _codex_status: String = "Alle"
 var _codex_query: String = ""
@@ -50,8 +61,11 @@ var _codex_achievement_detail: VBoxContainer
 var _codex_evolution_list: VBoxContainer
 var _codex_evolution_detail: VBoxContainer
 
-## The village is rendered at a larger scale than the arena, so heroes grow to match.
-const HUB_HERO_SCALE := 1.45
+const WALK_SPEED := 5.2
+const DASH_SPEED := 13.0
+const CAM_MIN_DIST := 7.0
+const CAM_MAX_DIST := 34.0
+const HELP_TEXT := "WASD bewegen  ·  Leertaste ausweichen  ·  E interagieren  ·  Rechte Maustaste / R F drehen  ·  Mausrad zoomen  ·  1–4 Emotes"
 
 const EMOTES := {
 	1: "⚔ Bereit!",
@@ -79,86 +93,39 @@ func _ready() -> void:
 	_on_lobby_updated()
 
 func _build_village() -> void:
-	# Phase 2: the fortress village replaces the old blood cathedral.
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = bool(GraphicsSettings.quality("glow"))
-	env.glow_intensity = 0.45
-	env.glow_strength = 0.9
-	env.glow_bloom = 0.1
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	_village = HubVillage.new()
-	add_child(_village)
-	_village.build()
-	_stations = _village.stations
-	_village.day_phase_changed.connect(func(phase: String):
+	_world = HubWorld3D.new()
+	add_child(_world)
+	_world.build()
+	_stations = _world.stations
+	_world.day_phase_changed.connect(func(phase: String):
 		if is_instance_valid(_prompt_lbl) and phase == "Nacht":
 			_show_toast("Die Nacht bricht herein. Die Laternen werden entzündet.")
 	)
-
-	# Portal swirl inside the gate arch, drawn just below the stone arch sprite.
-	var vortex := ColorRect.new()
-	vortex.size = Vector2(190, 200)
-	vortex.position = _village.portal_vortex_pos - Vector2(95, 70)
-	vortex.z_index = 9
-	vortex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pmat := ShaderMaterial.new()
-	pmat.shader = load("res://shaders/blood_portal.gdshader")
-	vortex.material = pmat
-	vortex.modulate = Color(0.75, 0.6, 1.0)
-	_village.add_child(vortex)
-
-	# 4 co-op ready runes on the rune circle in front of the gate
-	var rune_center := Vector2(0, -1060)
-	for st in _stations:
-		if st.id == "portal":
-			rune_center = st.pos
+	# 4 co-op ready runes on the ground in front of the gate
+	var rune_mesh := CylinderMesh.new()
+	rune_mesh.top_radius = 0.45
+	rune_mesh.bottom_radius = 0.45
+	rune_mesh.height = 0.04
 	for i in range(4):
-		var rune := Sprite2D.new()
-		rune.texture = SpriteFactory.tex_light_radial
-		rune.position = rune_center + Vector2(-96 + i * 64, 4)
-		rune.scale = Vector2(0.2, 0.2)
-		rune.modulate = Color(0.25, 0.2, 0.3, 0.4)
-		rune.z_index = 3
-		_village.add_child(rune)
+		var rune := MeshInstance3D.new()
+		rune.mesh = rune_mesh
+		var mat := StandardMaterial3D.new()
+		mat.emission_enabled = true
+		rune.material_override = mat
+		rune.position = _world.rune_center + Vector3(-2.25 + i * 1.5, 0.02, 0)
+		_world.add_child(rune)
 		_ready_runes.append(rune)
-
-	# Live combat training dummy in the dirt yard
-	_dummy_pos = _village.training_dummy_pos
-	_dummy_node = Node2D.new()
-	_dummy_node.position = _dummy_pos
-	_village.world.add_child(_dummy_node)
-
-	var dshad := Sprite2D.new()
-	dshad.texture = SpriteFactory.tex_shadow_oval
-	dshad.position = Vector2(0, 32)
-	dshad.scale = Vector2(1.3, 1.1)
-	dshad.z_index = 5
-	_dummy_node.add_child(dshad)
-
-	_dummy_sprite = Sprite2D.new()
-	_dummy_sprite.texture = SpriteFactory.tex_training_dummy
-	_dummy_sprite.z_index = 10
-	var dmat := ShaderMaterial.new()
-	dmat.shader = load("res://shaders/hit_flash.gdshader")
-	dmat.set_shader_parameter("flash_amount", 0.0)
-	_dummy_sprite.material = dmat
-	_dummy_node.add_child(_dummy_sprite)
-
-	_dummy_lbl = Label.new()
+	_dummy = _world.get_training_dummy()
+	_dummy_pos = _dummy.position
+	_dummy_lbl = Label3D.new()
 	_dummy_lbl.text = "TRAININGS-PUPPE\n[Linksklick zum Testen!]"
-	_dummy_lbl.position = Vector2(-100, -72)
-	_dummy_lbl.custom_minimum_size = Vector2(200, 36)
-	_dummy_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_dummy_lbl.add_theme_font_size_override("font_size", 12)
-	_dummy_lbl.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	_dummy_lbl.add_theme_constant_override("outline_size", 4)
-	_dummy_lbl.z_index = 30
-	_dummy_node.add_child(_dummy_lbl)
+	_dummy_lbl.position = Vector3(0, 2.7, 0)
+	_dummy_lbl.font_size = 30
+	_dummy_lbl.pixel_size = 0.006
+	_dummy_lbl.modulate = GothicTheme.COL_GOLD
+	_dummy_lbl.outline_size = 10
+	_dummy_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_dummy.add_child(_dummy_lbl)
 
 func _show_toast(text: String) -> void:
 	var toast := Label.new()
@@ -176,92 +143,222 @@ func _show_toast(text: String) -> void:
 	tw.tween_property(toast, "modulate:a", 0.0, 1.0)
 	tw.tween_callback(toast.queue_free)
 
-func _spawn_local_hunter() -> void:
-	_local_body = CharacterBody2D.new()
-	_local_body.position = _village.spawn_point
-	_village.world.add_child(_local_body)
+# ------------------------------------------------------------- avatars ----
 
-	var cs := CollisionShape2D.new()
-	var sh := CircleShape2D.new()
-	sh.radius = 16.0
-	cs.shape = sh
+func _make_hero_model(cid: String, sid: String) -> Node3D:
+	var model := HubModels.hero()
+	_apply_avatar_tint(model, cid, sid)
+	return model
+
+## Skins and heroes tint the cape (Q44) until the real hero models arrive in phase 4.
+func _apply_avatar_tint(model: Node3D, cid: String, sid: String) -> void:
+	if model == null:
+		return
+	var cdef := CharacterData.get_char(cid)
+	var tint: Color = (CharacterData.get_skin_tint(sid) * Color(cdef.get("color", Color(0.7, 0.1, 0.12)))).darkened(0.45)
+	for node in model.find_children("*Cape*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint
+		mat.roughness = 0.85
+		mi.material_override = mat
+
+func _spawn_local_hunter() -> void:
+	_local_body = CharacterBody3D.new()
+	_local_body.position = _world.spawn_point
+	_world.add_child(_local_body)
+	var cs := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.38
+	capsule.height = 1.8
+	cs.shape = capsule
+	cs.position.y = 0.9
 	_local_body.add_child(cs)
 
-	var shad := Sprite2D.new()
-	shad.texture = SpriteFactory.tex_shadow_oval
-	shad.position = Vector2(0, 0)
-	shad.scale = Vector2(1.6, 1.3)
-	shad.z_index = 5
-	_local_body.add_child(shad)
+	_local_model = _make_hero_model(str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
+	_local_body.add_child(_local_model)
+	for part in ["Hero_Root", "Hero_Torso", "Hero_LegL", "Hero_LegR", "Hero_ArmL", "Hero_ArmR", "Hero_CapePiv"]:
+		var node := _local_model.find_child(part, true, false) as Node3D
+		if node:
+			_rig[part] = node
+			_rig_rest[part] = node.rotation
 
-	_local_sprite = Sprite2D.new()
-	_local_sprite.texture = SpriteFactory.sheet_hero
-	_local_sprite.hframes = 6
-	_local_sprite.vframes = 2
-	_local_sprite.frame = 0
-	_local_sprite.scale = Vector2.ONE * HUB_HERO_SCALE
-	_local_sprite.position = Vector2(0, -50)
-	_local_sprite.z_index = 10
-	_apply_avatar_tint(_local_sprite, str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
-	_local_body.add_child(_local_sprite)
+	var lantern := OmniLight3D.new()
+	lantern.position = Vector3(0, 2.2, 0)
+	lantern.light_color = Color(1.0, 0.78, 0.6)
+	lantern.light_energy = 0.6
+	lantern.omni_range = 5.0
+	_local_body.add_child(lantern)
 
-	var pl := PointLight2D.new()
-	pl.texture = SpriteFactory.tex_light_radial
-	pl.texture_scale = 2.4
-	pl.color = Color(1.0, 0.72, 0.62)
-	pl.energy = 1.05
-	_local_body.add_child(pl)
-
-	var lbl := Label.new()
+	var lbl := Label3D.new()
 	lbl.text = str(SaveManager.data.player_name)
-	lbl.position = Vector2(-65, -118)
-	lbl.custom_minimum_size = Vector2(130, 20)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_constant_override("outline_size", 4)
-	lbl.z_index = 20
+	lbl.position = Vector3(0, 2.45, 0)
+	lbl.font_size = 28
+	lbl.pixel_size = 0.006
+	lbl.outline_size = 10
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_local_body.add_child(lbl)
 
-	_camera = Camera2D.new()
-	_camera.position_smoothing_enabled = true
-	_camera.position_smoothing_speed = 7.5
-	_camera.position = Vector2(0, -40)
-	var bounds := HubVillage.WORLD_RECT
-	_camera.limit_left = int(bounds.position.x)
-	_camera.limit_top = int(bounds.position.y) - 260
-	_camera.limit_right = int(bounds.end.x)
-	_camera.limit_bottom = int(bounds.end.y)
-	_local_body.add_child(_camera)
+	_camera = Camera3D.new()
+	_camera.fov = 50.0
+	_camera.far = 400.0
+	add_child(_camera)
+	_cam_target = _local_body.position
+	_update_camera(1.0)
 
-func _apply_avatar_tint(sp: Sprite2D, cid: String, sid: String) -> void:
-	var cdef := CharacterData.get_char(cid)
-	sp.modulate = CharacterData.get_skin_tint(sid) * Color(cdef.get("color", Color.WHITE)).lerp(Color.WHITE, 0.68)
-
-func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node2D:
-	var root := Node2D.new()
-	var shad := Sprite2D.new()
-	shad.texture = SpriteFactory.tex_shadow_oval
-	root.add_child(shad)
-	var sp := Sprite2D.new()
-	sp.name = "Sprite"
-	sp.texture = SpriteFactory.sheet_hero
-	sp.hframes = 6
-	sp.vframes = 2
-	sp.frame = 0
-	sp.scale = Vector2.ONE * HUB_HERO_SCALE
-	sp.position = Vector2(0, -50)
-	sp.z_index = 10
-	_apply_avatar_tint(sp, cid, sid)
-	root.add_child(sp)
-	var lbl := Label.new()
+func _make_remote_avatar(p_name: String, cid: String, sid: String) -> Node3D:
+	var root := Node3D.new()
+	var model := _make_hero_model(cid, sid)
+	model.name = "Model"
+	root.add_child(model)
+	var lbl := Label3D.new()
 	lbl.text = p_name
-	lbl.position = Vector2(-65, -118)
-	lbl.custom_minimum_size = Vector2(130, 20)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.position = Vector3(0, 2.45, 0)
+	lbl.font_size = 28
+	lbl.pixel_size = 0.006
+	lbl.outline_size = 10
+	lbl.modulate = Color(0.55, 0.9, 1.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	root.add_child(lbl)
 	return root
+
+func _animate_hero(delta: float, moving: bool) -> void:
+	if moving:
+		_walk_phase += delta * 9.0
+	else:
+		_walk_phase = lerpf(_walk_phase, roundf(_walk_phase / PI) * PI, minf(1.0, delta * 8.0))
+	var s := sin(_walk_phase)
+	var swing := 0.6 if moving else 0.0
+	_pose("Hero_LegL", Vector3(s * swing, 0, 0))
+	_pose("Hero_LegR", Vector3(-s * swing, 0, 0))
+	_pose("Hero_ArmL", Vector3(-s * swing * 0.7, 0, 0))
+	var attack := 0.0
+	if _hub_atk_timer > 0.0:
+		var t := 1.0 - _hub_atk_timer / 0.30
+		attack = sin(t * PI) * 1.8
+	_pose("Hero_ArmR", Vector3(s * swing * 0.5 - attack, 0, attack * 0.3))
+	_pose("Hero_Torso", Vector3(0, 0, -s * swing * 0.12 + attack * 0.25))
+	_pose("Hero_CapePiv", Vector3(-absf(s) * swing * 0.4 - (0.35 if moving else 0.0), 0, 0))
+	if _rig.has("Hero_Root"):
+		(_rig["Hero_Root"] as Node3D).position.y = absf(s) * 0.08 if moving else 0.0
+
+func _pose(part: String, offset: Vector3) -> void:
+	if _rig.has(part):
+		(_rig[part] as Node3D).rotation = _rig_rest[part] + offset
+
+# --------------------------------------------------------------- camera ----
+
+func _update_camera(delta: float) -> void:
+	_cam_target = _cam_target.lerp(_local_body.position + Vector3(0, 1.2, 0), minf(1.0, delta * 7.5))
+	var offset := Vector3(sin(_cam_yaw) * cos(_cam_pitch), sin(_cam_pitch), cos(_cam_yaw) * cos(_cam_pitch)) * _cam_dist
+	_camera.position = _cam_target + offset
+	_camera.look_at(_cam_target)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _active_modal and _active_modal.visible:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_cam_dragging = mb.pressed
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_cam_dist = clampf(_cam_dist * 0.9, CAM_MIN_DIST, CAM_MAX_DIST)
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_cam_dist = clampf(_cam_dist * 1.1, CAM_MIN_DIST, CAM_MAX_DIST)
+	elif event is InputEventMouseMotion and _cam_dragging:
+		var mm := event as InputEventMouseMotion
+		_cam_yaw -= mm.relative.x * 0.008
+		_cam_pitch = clampf(_cam_pitch + mm.relative.y * 0.006, deg_to_rad(18.0), deg_to_rad(78.0))
+
+## Mouse position projected onto the ground plane.
+func _mouse_ground_point() -> Vector3:
+	var mouse := get_viewport().get_mouse_position()
+	var origin := _camera.project_ray_origin(mouse)
+	var dir := _camera.project_ray_normal(mouse)
+	if absf(dir.y) < 0.0001:
+		return _local_body.position
+	var t := -origin.y / dir.y
+	return origin + dir * t
+
+# ------------------------------------------------------------- per frame ----
+
+func _process(delta: float) -> void:
+	# Training dummy recovery
+	if _dummy_attack_cd > 0.0: _dummy_attack_cd -= delta
+	if _dummy_flash > 0.0:
+		_dummy_flash = maxf(0.0, _dummy_flash - delta * 6.0)
+	if _dummy_shake > 0.0:
+		_dummy_shake = maxf(0.0, _dummy_shake - delta * 4.0)
+		_dummy.rotation.z = sin(Time.get_ticks_msec() * 0.06) * _dummy_shake * 0.12
+	else:
+		_dummy.rotation.z = 0.0
+	if _dummy_dps_timer > 0.0:
+		_dummy_dps_timer -= delta
+		if _dummy_dps_timer <= 0.0:
+			_dummy_dps_total = 0
+			_dummy_lbl.text = "TRAININGS-PUPPE\n[Linksklick zum Testen!]"
+
+	if Input.is_physical_key_pressed(KEY_R):
+		_cam_yaw += delta * 1.8
+	if Input.is_physical_key_pressed(KEY_F):
+		_cam_yaw -= delta * 1.8
+	_update_camera(delta)
+
+	if Input.is_action_just_pressed("ui_cancel") and _active_modal.visible:
+		_active_modal.visible = false
+		return
+	if _active_modal.visible:
+		_local_body.velocity = Vector3.ZERO
+		_animate_hero(delta, false)
+		return
+
+	# camera-relative input: "up" walks away from the camera
+	var inp := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var move := Vector3(inp.x, 0.0, inp.y).rotated(Vector3.UP, _cam_yaw)
+	if Input.is_action_just_pressed("dash") and _dash_timer <= 0.0:
+		_dash_timer = 0.16
+		_dash_dir = move.normalized() if move.length_squared() > 0.01 else Vector3(sin(_facing), 0, cos(_facing))
+		AudioSynth.play_dash()
+
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dummy_attack_cd <= 0.0:
+		_dummy_attack_cd = 0.28
+		_test_attack_dummy()
+
+	if _hub_atk_timer > 0.0:
+		_hub_atk_timer = maxf(0.0, _hub_atk_timer - delta)
+	if _dash_timer > 0.0:
+		_dash_timer -= delta
+		_local_body.velocity = _dash_dir * DASH_SPEED
+	else:
+		_local_body.velocity = move * WALK_SPEED
+	if move.length_squared() > 0.01:
+		_facing = lerp_angle(_facing, atan2(move.x, move.z), minf(1.0, delta * 12.0))
+	_local_model.rotation.y = _facing
+	_local_body.velocity.y = 0.0
+	_local_body.move_and_slide()
+	_local_body.position.y = 0.0
+	_animate_hero(delta, move.length_squared() > 0.01)
+
+	# Check nearby station
+	var near: Dictionary = {}
+	var here := Vector2(_local_body.position.x, _local_body.position.z)
+	for st in _stations:
+		var p: Vector3 = st.pos
+		if here.distance_to(Vector2(p.x, p.z)) < HubWorld3D.STATION_RANGE:
+			near = st
+			break
+	if not near.is_empty():
+		_prompt_lbl.text = "E  ·  " + str(near.title)
+		if Input.is_action_just_pressed("interact"):
+			_open_station(str(near.id))
+	else:
+		_prompt_lbl.text = HELP_TEXT
+
+	if NetworkManager.is_multiplayer_active:
+		_sync_timer -= delta
+		if _sync_timer <= 0.0:
+			_sync_timer = 0.05
+			_rpc_hub_pos.rpc(NetworkManager.get_local_id(), Vector2(_local_body.position.x, _local_body.position.z), _facing)
 
 func _build_hub_ui() -> void:
 	var ui := CanvasLayer.new()
@@ -356,89 +453,6 @@ func _build_hub_ui() -> void:
 	_modal_content.add_theme_constant_override("separation", 8)
 	scroll.add_child(_modal_content)
 
-func _process(delta: float) -> void:
-	# Flicker Cathedral Torches
-	var t := Time.get_ticks_msec() * 0.008
-	for i in range(_torches.size()):
-		_torches[i].energy = 1.05 + sin(t + i * 1.9) * 0.16
-
-	# Training dummy recovery
-	if _dummy_attack_cd > 0.0: _dummy_attack_cd -= delta
-	if _dummy_flash > 0.0:
-		_dummy_flash = maxf(0.0, _dummy_flash - delta * 6.0)
-		(_dummy_sprite.material as ShaderMaterial).set_shader_parameter("flash_amount", _dummy_flash)
-	if _dummy_shake > 0.0:
-		_dummy_shake = maxf(0.0, _dummy_shake - delta * 4.0)
-		_dummy_sprite.rotation = sin(Time.get_ticks_msec() * 0.06) * _dummy_shake * 0.35
-	else:
-		_dummy_sprite.rotation = 0.0
-	if _dummy_dps_timer > 0.0:
-		_dummy_dps_timer -= delta
-		if _dummy_dps_timer <= 0.0:
-			_dummy_dps_total = 0
-			_dummy_lbl.text = "TRAININGS-PUPPE\n[Linksklick zum Testen!]"
-
-	if Input.is_action_just_pressed("ui_cancel") and _active_modal.visible:
-		_active_modal.visible = false
-		return
-	if _active_modal.visible:
-		return
-
-	# Emotes 1-4
-	for k in [1, 2, 3, 4]:
-		if Input.is_physical_key_pressed(KEY_0 + k):
-			pass
-	if Input.is_action_just_pressed("dash") and _dash_timer <= 0.0:
-		_dash_timer = 0.16
-		var inp_d := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		_dash_dir = inp_d.normalized() if inp_d.length_squared() > 0.01 else Vector2.RIGHT
-		AudioSynth.play_dash()
-
-	# Left-Click Combat Test on Training Dummy!
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dummy_attack_cd <= 0.0:
-		_dummy_attack_cd = 0.28
-		_test_attack_dummy()
-
-	# Movement with real Pillar/Wall collisions + 12-frame 3D Hero Animation!
-	if _dash_timer > 0.0:
-		_dash_timer -= delta
-		_local_body.velocity = _dash_dir * 520.0
-		_local_sprite.frame = 8
-	else:
-		var inp := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		_local_body.velocity = inp * 245.0
-		if absf(inp.x) > 0.1:
-			_local_sprite.flip_h = inp.x < 0.0
-		if _hub_atk_timer > 0.0:
-			_hub_atk_timer = maxf(0.0, _hub_atk_timer - delta)
-			var ta := clampf(1.0 - (_hub_atk_timer / 0.30), 0.0, 0.999)
-			_local_sprite.frame = 6 + clampi(int(ta * 6.0), 0, 5)
-		elif inp.length_squared() > 0.01:
-			_bob_time += delta * 12.0
-			_local_sprite.frame = int(_bob_time) % 6
-		else:
-			_local_sprite.frame = 0
-	_local_body.move_and_slide()
-
-	# Check nearby station
-	var near: Dictionary = {}
-	for st in _stations:
-		if _local_body.global_position.distance_to(st.pos) < 105.0:
-			near = st
-			break
-	if not near.is_empty():
-		_prompt_lbl.text = "E  ·  " + str(near.title)
-		if Input.is_action_just_pressed("interact"):
-			_open_station(str(near.id))
-	else:
-		_prompt_lbl.text = "WASD bewegen  ·  Leertaste ausweichen  ·  E interagieren  ·  1–4 Emotes"
-
-	if NetworkManager.is_multiplayer_active:
-		_sync_timer -= delta
-		if _sync_timer <= 0.0:
-			_sync_timer = 0.05
-			_rpc_hub_pos.rpc(NetworkManager.get_local_id(), _local_body.global_position, _local_sprite.flip_h)
-
 func _refresh_wallet_button() -> void:
 	if is_instance_valid(_gold_lbl):
 		_gold_lbl.text = "✦ %d   ·   ◈ %d" % [int(SaveManager.data.gold), int(SaveManager.data.get("blood_shards", 0))]
@@ -460,19 +474,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _test_attack_dummy() -> void:
 	_hub_atk_timer = 0.30
-	var dir := (get_global_mouse_position() - _local_body.global_position).normalized()
-	_local_sprite.flip_h = dir.x < 0.0
+	var aim := _mouse_ground_point() - _local_body.position
+	aim.y = 0.0
+	if aim.length_squared() > 0.01:
+		_facing = atan2(aim.x, aim.z)
 	AudioSynth.play_weapon("crimson_scythe")
-	var slash := Sprite2D.new()
+	var dir := Vector3(sin(_facing), 0, cos(_facing))
+	var slash := Sprite3D.new()
 	slash.texture = SpriteFactory.vfx_scythe_slash
 	slash.hframes = 6
-	slash.vframes = 1
-	slash.scale = Vector2(0.85, 0.85)
-	slash.global_position = _local_body.global_position + dir * 52.0
-	slash.rotation = dir.angle()
+	slash.pixel_size = 0.012
+	slash.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	slash.shaded = false
 	slash.modulate = Color(1.4, 0.9, 0.95, 0.98)
-	slash.z_index = 14
-	add_child(slash)
+	slash.position = _local_body.position + dir * 1.1 + Vector3(0, 1.1, 0)
+	_world.add_child(slash)
 	var tw := create_tween()
 	tw.tween_method(func(v: float):
 		if is_instance_valid(slash):
@@ -481,7 +497,7 @@ func _test_attack_dummy() -> void:
 	, 0.0, 0.999, 0.24)
 	tw.tween_callback(slash.queue_free)
 
-	if _local_body.global_position.distance_to(_dummy_pos) < 130.0:
+	if _local_body.position.distance_to(_dummy_pos) < 2.6:
 		var cdef := CharacterData.get_char(str(SaveManager.data.selected_character))
 		var is_crit := randf() < (float(cdef.get("crit", 0.15)) + float(SaveManager.get_meta_level("meta_crit")) * 0.03)
 		var dmg := int(round(28.0 * (float(cdef.get("blood_mult", 1.0)) + float(SaveManager.get_meta_level("meta_blood")) * 0.08) * (2.1 if is_crit else 1.0)))
@@ -491,48 +507,63 @@ func _test_attack_dummy() -> void:
 		_dummy_dps_timer = 3.0
 		_dummy_lbl.text = "TRAININGS-PUPPE\nGesamt: %d Schaden!" % _dummy_dps_total
 		AudioSynth.play_hit(is_crit)
-		var dn := DamageNumber.new()
-		add_child(dn)
-		dn.spawn(_dummy_pos + Vector2(0, -28), dmg, "blood", is_crit, dmg > 55)
-		get_tree().create_timer(0.9).timeout.connect(func(): if is_instance_valid(dn): dn.queue_free())
+		var number := Label3D.new()
+		number.text = str(dmg) + ("!" if is_crit else "")
+		number.font_size = 64 if is_crit else 44
+		number.pixel_size = 0.006
+		number.modulate = Color(1.0, 0.85, 0.3) if is_crit else Color(1.0, 0.25, 0.25)
+		number.outline_size = 12
+		number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		number.no_depth_test = true
+		number.position = _dummy_pos + Vector3(randf_range(-0.4, 0.4), 2.2, 0)
+		_world.add_child(number)
+		var ntw := create_tween()
+		ntw.tween_property(number, "position:y", number.position.y + 1.2, 0.9)
+		ntw.parallel().tween_property(number, "modulate:a", 0.0, 0.9)
+		ntw.tween_callback(number.queue_free)
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_emote(pid: int, txt: String) -> void:
-	var target: Node2D = _local_body if pid == NetworkManager.get_local_id() else _remote_avatars.get(pid, null)
+	var target: Node3D = _local_body if pid == NetworkManager.get_local_id() else _remote_avatars.get(pid, null)
 	if target:
 		_show_emote_bubble(target, txt)
 
-func _show_emote_bubble(parent: Node2D, txt: String) -> void:
-	var l := Label.new()
+func _show_emote_bubble(parent: Node3D, txt: String) -> void:
+	var l := Label3D.new()
 	l.text = txt
-	l.position = Vector2(-75, -140)
-	l.custom_minimum_size = Vector2(150, 24)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 14)
-	l.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	l.add_theme_constant_override("outline_size", 4)
-	l.z_index = 25
+	l.position = Vector3(0, 2.9, 0)
+	l.font_size = 34
+	l.pixel_size = 0.006
+	l.modulate = GothicTheme.COL_GOLD
+	l.outline_size = 10
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(l)
 	var tw := create_tween()
-	tw.tween_property(l, "position:y", -170.0, 2.0)
+	tw.tween_property(l, "position:y", 3.6, 2.0)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 2.0)
 	tw.tween_callback(l.queue_free)
 
+## pos = ground position in metres (x, z), yaw = facing angle.
 @rpc("any_peer", "unreliable")
-func _rpc_hub_pos(pid: int, pos: Vector2, flip_h: bool) -> void:
+func _rpc_hub_pos(pid: int, pos: Vector2, yaw: float) -> void:
 	if pid == NetworkManager.get_local_id():
 		return
 	if _remote_avatars.has(pid):
-		var av: Node2D = _remote_avatars[pid]
-		av.global_position = av.global_position.lerp(pos, 0.5)
-		var sp := av.get_node_or_null("Sprite") as Sprite2D
-		if sp: sp.flip_h = flip_h
+		var av: Node3D = _remote_avatars[pid]
+		av.position = av.position.lerp(Vector3(pos.x, 0.0, pos.y), 0.5)
+		var model := av.get_node_or_null("Model") as Node3D
+		if model:
+			model.rotation.y = lerp_angle(model.rotation.y, yaw, 0.5)
 
 func _on_lobby_updated() -> void:
 	var count := maxi(1, NetworkManager.players.size())
 	_lobby_lbl.text = "Koop %d/4" % count if NetworkManager.is_multiplayer_active else "Einzelspieler"
 	for i in range(_ready_runes.size()):
-		_ready_runes[i].modulate = Color(1.0, 0.25, 0.35, 0.95) if i < count else Color(0.25, 0.2, 0.3, 0.35)
+		var mat := _ready_runes[i].material_override as StandardMaterial3D
+		var lit := i < count
+		mat.albedo_color = Color(0.9, 0.2, 0.3) if lit else Color(0.2, 0.18, 0.22)
+		mat.emission = Color(1.0, 0.2, 0.3) if lit else Color.BLACK
+		mat.emission_energy_multiplier = 2.5 if lit else 0.0
 
 	var local_id := NetworkManager.get_local_id()
 	for pid in _remote_avatars.keys():
@@ -545,9 +576,25 @@ func _on_lobby_updated() -> void:
 		if not _remote_avatars.has(pid):
 			var info: Dictionary = NetworkManager.players[pid]
 			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", "vampire_hunter")), str(info.get("skin", "default")))
-			av.position = _village.spawn_point + Vector2(randf_range(-80, 80), 40)
-			_village.world.add_child(av)
+			av.position = _world.spawn_point + Vector3(randf_range(-1.2, 1.2), 0, 0.6)
+			_world.add_child(av)
 			_remote_avatars[pid] = av
+
+## Screenshot tool hooks.
+func screenshot_time(t: float) -> void:
+	_world.set_day_time(t)
+
+func screenshot_yaw(deg: float) -> void:
+	_cam_yaw = deg_to_rad(deg)
+
+## Frame the whole village from above.
+func screenshot_overview(zoom: float) -> void:
+	_cam_dist = CAM_MAX_DIST / maxf(zoom, 0.05) * 0.4
+	_cam_pitch = deg_to_rad(58.0)
+	_camera.far = 600.0
+	_local_body.position = Vector3(0, 0, -6)
+	_cam_target = _local_body.position + Vector3(0, 1.2, 0)
+	_update_camera(1.0)
 
 func _clear_modal() -> void:
 	for c in _modal_content.get_children():
@@ -581,7 +628,7 @@ func _open_station(id: String) -> void:
 			_station_ui.fill_merchant()
 		"tavern":
 			_modal_title.text = "TAVERNE „ZUM GRAUEN EBER“  /  STAMMTISCH"
-			_station_ui.fill_tavern(_village.get_day_phase())
+			_station_ui.fill_tavern(_world.get_day_phase())
 		"board":
 			_modal_title.text = "AUFTRAGSTAFEL"
 			_station_ui.fill_board(func(): _open_station("portal"))
@@ -1232,7 +1279,7 @@ func _fill_crypt_ui() -> void:
 			SaveManager.data.selected_character = char_key
 			SaveManager.save_current()
 			NetworkManager.update_local_profile()
-			_apply_avatar_tint(_local_sprite, char_key, str(SaveManager.data.selected_skin))
+			_apply_avatar_tint(_local_model, char_key, str(SaveManager.data.selected_skin))
 			_open_station("crypt")
 		)
 		grid.add_child(card)
@@ -1260,7 +1307,7 @@ func _fill_crypt_ui() -> void:
 			SaveManager.data.selected_skin = skin_id
 			SaveManager.save_current()
 			NetworkManager.update_local_profile()
-			_apply_avatar_tint(_local_sprite, str(SaveManager.data.selected_character), skin_id)
+			_apply_avatar_tint(_local_model, str(SaveManager.data.selected_character), skin_id)
 			_open_station("crypt")
 		)
 		s_row.add_child(skin_button)

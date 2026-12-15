@@ -337,6 +337,11 @@ def window(col, m, x, y, z, w=0.7, h=0.9, lit=True, side="front"):
         box(col, (x, y - 0.14, z - h / 2 - 0.08), (w + 0.3, 0.2, 0.08), m["timber"], 0.01)
         for s in (-1, 1):
             box(col, (x + s * (w / 2 + 0.2), y - 0.06, z), (0.34, 0.05, h + 0.06), m["cloth_green"] if s < 0 else m["planks"], 0.01)
+    elif side == "back":
+        box(col, (x, y + 0.02, z), (w + 0.16, 0.1, h + 0.16), m["timber"], 0.01)
+        box(col, (x, y + 0.06, z), (w, 0.04, h), m["window"] if lit else m["glass_dark"], 0.0)
+        box(col, (x, y + 0.09, z), (0.05, 0.03, h), m["timber"], 0.0)
+        box(col, (x, y + 0.14, z - h / 2 - 0.08), (w + 0.3, 0.2, 0.08), m["timber"], 0.01)
     else:
         sx = 1 if side == "right" else -1
         box(col, (x + sx * 0.02, y, z), (0.1, w + 0.16, h + 0.16), m["timber"], 0.01)
@@ -440,6 +445,9 @@ def build_smithy(col, m):
     gable_roof(col, 0.6, 0.8, 3.3, w - 0.2, d - 0.2, 1.7, m["roof_slate"], ridge_x=True)
     door(col, m, 1.9, 0.8 - (d - 0.2) / 2, 0.5, 1.2, 2.1)
     window(col, m, -0.6, 0.8 - (d - 0.2) / 2, 2.2, 0.8, 0.9, lit=True)
+    for x in (0.2, 2.2):  # back and side facades for the rotating 3D camera
+        window(col, m, x, 0.8 + (d - 0.2) / 2, 2.2, 0.8, 0.9, lit=x > 1, side="back")
+    window(col, m, 0.6 + (w - 0.2) / 2, 0.8, 2.2, 0.8, 0.9, lit=True, side="right")
     # chimney with a soot-dark top
     box(col, (-1.4, 1.5, 4.0), (0.8, 0.8, 3.6), m["stone"], 0.03)
     box(col, (-1.4, 1.5, 5.85), (0.95, 0.95, 0.18), m["stone_light"], 0.02)
@@ -610,6 +618,12 @@ def build_tavern(col, m):
         window(col, m, x, fy, 1.9, 0.75, 0.95, lit=True)
     for x in (-2.6, -0.9, 0.9, 2.6):
         window(col, m, x, 0.5 - (d + 0.4) / 2, 4.0, 0.7, 0.8, lit=x != 0.9)
+    for x in (-2.4, 0.0, 2.4):  # back and side facades
+        window(col, m, x, 0.6 + d / 2, 1.9, 0.75, 0.95, lit=x != 0.0, side="back")
+        window(col, m, x, 0.5 + (d + 0.4) / 2, 4.0, 0.7, 0.8, lit=x == 0.0, side="back")
+    for sx in (-1, 1):
+        window(col, m, sx * (w / 2), 0.6, 1.9, 0.75, 0.95, lit=True, side="right" if sx > 0 else "left")
+        window(col, m, sx * ((w + 0.4) / 2), 0.5, 4.0, 0.7, 0.8, lit=sx < 0, side="right" if sx > 0 else "left")
     # chimney
     box(col, (-2.6, 1.6, 6.2), (0.8, 0.8, 2.6), m["stone"], 0.03)
     # hanging sign with a mug
@@ -666,6 +680,8 @@ def build_trophy_hall(col, m):
     sphere(col, (0.0, -2.07, 5.05), (0.14, 0.04, 0.14), m["cloth_red"], 2)
     # big doors
     door(col, m, 0.0, 0.8 - d / 2, 0.6, 1.6, 2.6)
+    for x in (-2.4, -0.8, 0.8, 2.4):  # tall back windows for the rotating 3D camera
+        window(col, m, x, 0.8 + d / 2, 2.8, 0.6, 1.6, lit=True, side="back")
     # banners between columns
     for x, mat in ((-1.6, m["cloth_red"]), (1.6, m["cloth_blue"])):
         banner = mesh(col, [(x - 0.35, -1.62, 4.1), (x + 0.35, -1.62, 4.1), (x + 0.35, -1.62, 2.4), (x, -1.62, 2.1), (x - 0.35, -1.62, 2.4)],

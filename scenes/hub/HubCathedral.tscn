@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://scenes/hub/HubCathedral.gd" id="1_hub"]
 
-[node name="HubCathedral" type="Node2D"]
+[node name="HubCathedral" type="Node3D"]
 script = ExtResource("1_hub")
