@@ -150,6 +150,7 @@ func _build_local_player_info() -> Dictionary:
 		"character": str(SaveManager.data.selected_character),
 		"skin": str(SaveManager.data.selected_skin),
 		"equipment": SaveManager.get_equipped_items(str(SaveManager.data.selected_character)),
+		"hero_motion": true,
 		"ready": false,
 	}
 

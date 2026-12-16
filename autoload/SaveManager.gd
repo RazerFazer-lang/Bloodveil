@@ -337,7 +337,20 @@ func get_hero_inventory(hero_id: String) -> Dictionary:
 
 func get_equipped_items(hero_id: String) -> Dictionary:
 	var inventory := get_hero_inventory(hero_id)
-	return inventory.equipped.duplicate(true)
+	var result: Dictionary = inventory.equipped.duplicate(true)
+	var id := str(inventory.get("primary", ""))
+	if is_weapon_unlocked(id):
+		result["weapon"] = {"id": id}
+	return result
+
+func equip_primary(hero_id: String, id: String) -> bool:
+	if not CharacterData.is_playable(hero_id) or not is_weapon_unlocked(id) or not WeaponData.get_all_weapons().has(id):
+		return false
+	var inventory := get_hero_inventory(hero_id)
+	inventory["primary"] = id
+	save_current()
+	GameEvents.inventory_updated.emit(hero_id)
+	return true
 
 func equip_inventory_item(hero_id: String, item_index: int) -> bool:
 	var inventory := get_hero_inventory(hero_id)

@@ -175,9 +175,12 @@ func _build_foreground_ui() -> void:
 	# Top-Right Compact Hunter Profile & Save-Slot Card
 	var prof_card := PanelContainer.new()
 	prof_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	prof_card.position = Vector2(-360, 24)
+	prof_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	prof_card.offset_left = -360
+	prof_card.offset_right = -24
+	prof_card.offset_top = 24
 	prof_card.custom_minimum_size = Vector2(336, 118)
-	prof_card.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.025, 0.026, 0.04, 0.88), 1, 14))
+	GothicTheme.illuminate(prof_card, GothicTheme.COL_GOLD, 14)
 	add_child(prof_card)
 
 	var pv := VBoxContainer.new()
@@ -242,7 +245,7 @@ func _build_lan_modal() -> void:
 	_lan_panel.position = Vector2(-290, -210)
 	_lan_panel.custom_minimum_size = Vector2(580, 420)
 	_lan_panel.visible = false
-	_lan_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, GothicTheme.COL_BG_DARK, 1, 20))
+	GothicTheme.illuminate(_lan_panel, GothicTheme.COL_GOLD, 20)
 	add_child(_lan_panel)
 
 	var v := VBoxContainer.new()
@@ -309,7 +312,7 @@ func _build_settings_modal() -> void:
 	_settings_panel.position = Vector2(-270, -290)
 	_settings_panel.custom_minimum_size = Vector2(540, 580)
 	_settings_panel.visible = false
-	_settings_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, GothicTheme.COL_BG_DARK, 1, 20))
+	GothicTheme.illuminate(_settings_panel, GothicTheme.COL_GOLD, 20)
 	add_child(_settings_panel)
 
 	var v := VBoxContainer.new()

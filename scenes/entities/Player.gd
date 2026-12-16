@@ -5,6 +5,13 @@ extends CharacterBody2D
 ## - Dash (i-frames), Sprint (Stamina), Auto-Aim toggle (Q), Team-Heal Aura & Tombstone Revive!
 
 var peer_id: int = 1
+signal weapon_fired(weapon_id: String, aim: Vector2)
+
+# The start action is a one-shot, so remember its latest cue across LAN packets.
+var primary_weapon := ""
+var signature_sequence := 0
+var signature_aim := Vector2.ZERO
+
 var is_local: bool = true
 var player_name: String = "Vampirjäger"
 var char_id: String = CharacterData.DEFAULT_HERO
@@ -168,7 +175,7 @@ func setup(main_ref: Node, p_peer_id: int = 1, p_is_local: bool = true, p_info: 
 	player_name = str(p_info.get("name", SaveManager.data.player_name))
 	char_id = str(p_info.get("character", SaveManager.data.selected_character))
 	skin_id = str(p_info.get("skin", SaveManager.data.selected_skin))
-	_signature_weapon_sprite.visible = char_id == "woodland_archer"
+
 	var equipment_info: Variant = p_info.get("equipment", null)
 	_gear_equipment = equipment_info.duplicate(true) if equipment_info is Dictionary else SaveManager.get_equipped_items(char_id)
 
@@ -189,9 +196,10 @@ func _apply_character_and_meta() -> void:
 	weapons = WeaponData.get_all_weapons()
 	for wid in weapons.keys():
 		_weapon_timers[wid] = 0.2
-	var start_w: String = str(cdef.get("start_weapon", "crimson_scythe"))
-	if weapons.has(start_w):
-		weapons[start_w].level = 1
+	primary_weapon = WeaponData.primary(char_id, _gear_equipment)
+	_signature_weapon_sprite.visible = primary_weapon == "moonbow"
+	if weapons.has(primary_weapon):
+		weapons[primary_weapon].level = 1
 
 	max_hp = float(cdef.get("hp", 120.0)) + float(SaveManager.get_meta_level("meta_hp")) * 15.0
 	move_speed = float(cdef.get("speed", 155.0)) + float(SaveManager.get_meta_level("meta_speed")) * 10.0
@@ -308,6 +316,8 @@ func _physics_process(delta: float) -> void:
 		_revive_ring.rotation += delta * 1.5
 		sprite.modulate.a = 0.35
 		_check_revive_by_teammates(delta)
+		if is_local:
+			_sync_local_state(delta)
 		return
 	else:
 		_revive_ring.visible = false
@@ -324,8 +334,9 @@ func _physics_process(delta: float) -> void:
 	_update_orbitals(delta)
 	_update_combo(delta)
 	_update_team_heal(delta)
+	_sync_local_state(delta)
 
-	# Sync position & 3D animation frame in LAN Co-op (20Hz)
+func _sync_local_state(delta: float) -> void:
 	if NetworkManager.is_multiplayer_active and _main and _main.has_method("send_player_state"):
 		_sync_timer -= delta
 		if _sync_timer <= 0.0:
@@ -400,6 +411,9 @@ func _update_timers(delta: float) -> void:
 
 func _handle_movement(delta: float) -> void:
 	var input_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var view = _main.get("view3d") if _main else null
+	if view:
+		input_vec = view.input_to_world(input_vec)
 	if input_vec.length_squared() > 0.01:
 		facing_dir = input_vec.normalized()
 		if absf(facing_dir.x) > 0.1:
@@ -409,7 +423,7 @@ func _handle_movement(delta: float) -> void:
 		dash_timer = dash_duration
 		dash_cd_timer = maxf(0.50, dash_cooldown * cooldown_mult)
 		invuln_timer = maxf(invuln_timer, dash_duration + 0.08)
-		dash_dir = facing_dir if input_vec.length_squared() > 0.01 else (get_global_mouse_position() - global_position).normalized()
+		dash_dir = facing_dir if input_vec.length_squared() > 0.01 else (_mouse_world() - global_position).normalized()
 		AudioSynth.play_dash()
 		GameEvents.screen_shake_requested.emit(3.5, 0.08)
 
@@ -460,9 +474,16 @@ func _handle_movement(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -bound, bound)
 	global_position.y = clampf(global_position.y, -bound, bound)
 
+## The mouse on the ground, in 2D world pixels (through the 3D camera in the 3D arena).
+func _mouse_world() -> Vector2:
+	var view = _main.get("view3d") if _main else null
+	if view:
+		return view.mouse_ground_px()
+	return get_global_mouse_position()
+
 func _get_aim_direction() -> Vector2:
 	if not auto_aim:
-		var m := get_global_mouse_position() - global_position
+		var m := _mouse_world() - global_position
 		return m.normalized() if m.length_squared() > 1.0 else facing_dir
 	if _main and _main.has_method("get_nearest_enemy"):
 		var target: Node2D = _main.get_nearest_enemy(global_position, 640.0)
@@ -494,6 +515,10 @@ func _fire_weapon(w: Dictionary, combo_dmg: float) -> void:
 	var bleed: int = int(w.bleed_stacks) + (2 if bool(w.evolved) and elem == "blood" else 0)
 	var c_chance: float = crit_chance + float(w.crit_bonus)
 	AudioSynth.play_weapon(str(w.id))
+	if w.id == primary_weapon:
+		signature_sequence += 1
+		signature_aim = aim
+	weapon_fired.emit(str(w.id), aim)
 
 	match str(w.id):
 		"crimson_scythe", "knight_sword":
@@ -574,6 +599,10 @@ func _update_orbitals(delta: float) -> void:
 				var eid: int = e.get_instance_id()
 				if not _orbital_hit_cd.has(eid):
 					_orbital_hit_cd[eid] = 0.24
+					AudioSynth.play_weapon("soul_orbitals")
+					if _main.get("view3d"):
+						_main.view3d.effects.burst(world_pos, "soul_orbitals")
+						_main.view3d.spells.spawn("Impact",ArenaView3D.to3(world_pos,.55),.84,.23,Color("c187ff"))
 					var is_crit: bool = randf() < (crit_chance + float(w.crit_bonus))
 					var final_dmg: float = dmg * (crit_mult if is_crit else 1.0)
 					e.take_damage(final_dmg, (e.global_position - global_position).normalized(), "curse", is_crit, int(w.bleed_stacks), blood_damage_mult, peer_id)

@@ -59,17 +59,32 @@ public static class GameInstallService
         var updatesRoot = Path.Combine(installRoot, "Updates");
         var versionsRoot = Path.Combine(installRoot, "Game", "versions");
         var safeVersion = SafeSegment(release.TagName);
-        var archivePath = Path.Combine(updatesRoot, "game-" + safeVersion + ".zip");
-        var stagingRoot = Path.Combine(versionsRoot, ".staging-" + Guid.NewGuid().ToString("N"));
+        var archivePath = Path.Combine(updatesRoot, "game-" + safeVersion + "-" + Guid.NewGuid().ToString("N") + ".zip");
         Directory.CreateDirectory(versionsRoot);
         Directory.CreateDirectory(updatesRoot);
 
         await releaseClient.DownloadAndVerifyAsync(asset, archivePath, progress, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var archive = File.OpenRead(archivePath);
+            return InstallArchive(installRoot, release.TagName, archive);
+        }
+        finally
+        {
+            try { File.Delete(archivePath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    public static GameInstallInfo InstallArchive(string installRoot, string tag, Stream archive)
+    {
+        var safeVersion = SafeSegment(tag);
+        var versionsRoot = Path.Combine(installRoot, "Game", "versions");
+        var stagingRoot = Path.Combine(versionsRoot, ".staging-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stagingRoot);
         try
         {
-            ZipFile.ExtractToDirectory(archivePath, stagingRoot, overwriteFiles: true);
+            ZipFile.ExtractToDirectory(archive, stagingRoot);
             var executable = Directory.EnumerateFiles(stagingRoot, GameExecutableName, SearchOption.AllDirectories)
                 .OrderBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar))
                 .FirstOrDefault();
@@ -87,7 +102,7 @@ public static class GameInstallService
             var installedExe = Path.GetFullPath(Path.Combine(versionRoot, Path.GetRelativePath(stagingRoot, executable)));
             var installInfo = new GameInstallInfo
             {
-                Version = release.TagName,
+                Version = tag,
                 VersionDirectory = versionDirectory,
                 ExecutableRelativePath = Path.GetRelativePath(versionRoot, installedExe),
                 InstalledAtUtc = DateTimeOffset.UtcNow,
@@ -187,13 +202,12 @@ public static class GameInstallService
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var updateFolder = Path.Combine(installRoot, "Updates", "launcher-" + SafeSegment(release.TagName));
+        var updateFolder = Path.Combine(installRoot, "Updates", "launcher-" + SafeSegment(release.TagName) + "-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(updateFolder);
         var archivePath = Path.Combine(updateFolder, "launcher.zip");
         await releaseClient.DownloadAndVerifyAsync(asset, archivePath, progress, cancellationToken);
         var extractRoot = Path.Combine(updateFolder, "extracted");
-        if (Directory.Exists(extractRoot))
-            Directory.Delete(extractRoot, recursive: true);
+
         Directory.CreateDirectory(extractRoot);
         ZipFile.ExtractToDirectory(archivePath, extractRoot, overwriteFiles: true);
         var executable = Directory.EnumerateFiles(extractRoot, LauncherExecutableName, SearchOption.AllDirectories).FirstOrDefault();
@@ -211,9 +225,17 @@ public static class GameInstallService
             $running = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
             if ($running) { $running.WaitForExit() }
             $targetDirectory = Split-Path -Parent $TargetPath
-            $tempTarget = "$TargetPath.replacement"
-            Copy-Item -LiteralPath $StagedPath -Destination $tempTarget -Force
-            Move-Item -LiteralPath $tempTarget -Destination $TargetPath -Force
+            $tempTarget = "$TargetPath.$PID.replacement"
+            Copy-Item -LiteralPath $StagedPath -Destination $tempTarget
+            for ($attempt=0; ; $attempt++) {
+                try {
+                    [IO.File]::Replace($tempTarget, $TargetPath, "$tempTarget.bak")
+                    break
+                } catch {
+                    if ($attempt -ge 30) { throw }
+                    Start-Sleep -Milliseconds 300
+                }
+            }
             Start-Process -FilePath $TargetPath
             Remove-Item -LiteralPath $StagedPath -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
@@ -248,9 +270,19 @@ public static class GameInstallService
             ExecutableRelativePath = info.ExecutableRelativePath,
             InstalledAtUtc = info.InstalledAtUtc,
         }, JsonOptions);
-        var temp = path + ".tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(temp, serialized);
-        File.Move(temp, path, overwrite: true);
+        for (var attempt = 0; ; attempt++)
+        {
+            try { File.Move(temp, path, overwrite: true); break; }
+            // Windows can return ERROR_ACCESS_DENIED instead of SHARING_VIOLATION
+            // when replacing a manifest that another launcher is reading.
+            catch (Exception ex) when (attempt < 20 && (ex is UnauthorizedAccessException ||
+                ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33))
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     private static bool IsWithin(string path, string basePath)

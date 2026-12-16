@@ -2,7 +2,13 @@ class_name DamageNumber
 extends Node2D
 ## Pooled Pop-up Damage Numbers (White normal, Gold Crit, Crimson Blood, OVERKILL!)
 
+## Set by the 3D arena: maps a 2D world point (px) to the screen. When set, the
+## numbers live on a screen CanvasLayer and rise in screen space.
+static var projector: Callable
+
 var active: bool = false
+var _world_pos: Vector2
+var _screen_offset: Vector2
 var _vel: Vector2 = Vector2.ZERO
 var _life: float = 0.0
 var _max_life: float = 0.65
@@ -19,6 +25,10 @@ func _ready() -> void:
 
 func spawn(pos: Vector2, amount: int, damage_type: String, is_crit: bool, is_overkill: bool) -> void:
 	global_position = pos + Vector2(randf_range(-10, 10), randf_range(-6, 6))
+	_world_pos = global_position
+	_screen_offset = Vector2.ZERO
+	if projector.is_valid():
+		global_position = projector.call(_world_pos, 1.9)
 	_vel = Vector2(randf_range(-28, 28), randf_range(-85, -55))
 	_max_life = 0.85 if (is_crit or is_overkill) else 0.55
 	_life = _max_life
@@ -54,7 +64,11 @@ func _process(delta: float) -> void:
 		active = false
 		visible = false
 		return
-	global_position += _vel * delta
+	if projector.is_valid():
+		_screen_offset += _vel * delta
+		global_position = projector.call(_world_pos, 1.9) + _screen_offset
+	else:
+		global_position += _vel * delta
 	_vel.y += 140.0 * delta
 	scale = scale.lerp(Vector2.ONE, delta * 10.0)
 	modulate.a = clampf(_life / (_max_life * 0.45), 0.0, 1.0)

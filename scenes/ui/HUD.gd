@@ -17,6 +17,8 @@ var _dash_label: Label
 var _aim_label: Label
 var _weapons_box: HBoxContainer
 var _passives_box: HBoxContainer
+var _divider: VSeparator
+var _cooldowns := {}
 var _coop_box: VBoxContainer
 
 var _combo_panel: VBoxContainer
@@ -79,8 +81,7 @@ func _build_ui() -> void:
 
 	# Top Team-XP Bar
 	_xp_bar = ProgressBar.new()
-	_xp_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_xp_bar.custom_minimum_size = Vector2(0, 14)
+	_xp_bar.custom_minimum_size = Vector2(0, 4)
 	_xp_bar.show_percentage = false
 	var xp_bg := StyleBoxFlat.new()
 	xp_bg.bg_color = Color(0.06, 0.04, 0.09, 0.9)
@@ -88,18 +89,23 @@ func _build_ui() -> void:
 	xp_fill.bg_color = Color(0.22, 0.78, 1.0, 0.95)
 	_xp_bar.add_theme_stylebox_override("background", xp_bg)
 	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	add_child(_xp_bar)
+
 
 	# Top Center Timer & Kills
 	var top_center := VBoxContainer.new()
-	top_center.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top_center.position = Vector2(-140, 20)
-	top_center.custom_minimum_size = Vector2(280, 60)
-	add_child(top_center)
+	var clock_plate := PanelContainer.new()
+	clock_plate.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	clock_plate.position = Vector2(-116, 14)
+	clock_plate.custom_minimum_size.x = 232
+	GothicTheme.illuminate(clock_plate, GothicTheme.COL_GOLD, 10)
+	add_child(clock_plate)
+	clock_plate.add_child(top_center)
+	top_center.add_theme_constant_override("separation", 0)
 
 	_timer_label = Label.new()
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_label.add_theme_font_size_override("font_size", 28)
+	_timer_label.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	_timer_label.add_theme_font_size_override("font_size", 26)
 	_timer_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.92))
 	_timer_label.add_theme_constant_override("outline_size", 5)
 	top_center.add_child(_timer_label)
@@ -107,19 +113,29 @@ func _build_ui() -> void:
 	_kills_label = Label.new()
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kills_label.add_theme_font_size_override("font_size", 13)
-	_kills_label.add_theme_color_override("font_color", Color(0.92, 0.35, 0.42))
+	_kills_label.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	top_center.add_child(_kills_label)
 
 	# Top-Left: Player Status, Weapons & Co-op Teammates
 	var left_box := VBoxContainer.new()
-	left_box.position = Vector2(18, 24)
-	left_box.custom_minimum_size = Vector2(260, 220)
-	add_child(left_box)
+	var vitals := PanelContainer.new()
+	vitals.position = Vector2(18, 16)
+	vitals.custom_minimum_size.x = 294
+	GothicTheme.illuminate(vitals)
+	add_child(vitals)
+	vitals.add_child(left_box)
+	left_box.add_theme_constant_override("separation", 6)
+	var hero_title := Label.new()
+	hero_title.text = str(CharacterData.get_char(_player.char_id).name).to_upper()
+	hero_title.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	hero_title.add_theme_font_size_override("font_size", 19)
+	left_box.add_child(hero_title)
 
 	_lvl_label = Label.new()
-	_lvl_label.add_theme_font_size_override("font_size", 17)
+	_lvl_label.add_theme_font_size_override("font_size", 12)
 	_lvl_label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45))
 	left_box.add_child(_lvl_label)
+	left_box.add_child(_xp_bar)
 
 	_hp_bar = _make_bar(Color(0.14, 0.03, 0.05, 0.9), Color(0.82, 0.08, 0.16), 20)
 	left_box.add_child(_hp_bar)
@@ -128,6 +144,7 @@ func _build_ui() -> void:
 	_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hp_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hp_text.add_theme_font_size_override("font_size", 12)
+	_hp_text.add_theme_constant_override("outline_size", 4)
 	_hp_bar.add_child(_hp_text)
 
 	_stamina_bar = _make_bar(Color(0.08, 0.08, 0.12, 0.85), Color(0.92, 0.68, 0.2), 8)
@@ -148,11 +165,14 @@ func _build_ui() -> void:
 
 	# Bottom skill bar: active weapons and passives remain visible during late-run chaos.
 	var skill_panel := PanelContainer.new()
-	skill_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	skill_panel.position = Vector2(-410, -116)
-	skill_panel.custom_minimum_size = Vector2(820, 104)
-	skill_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.018, 0.016, 0.026, 0.88), 1, 12))
-	add_child(skill_panel)
+	var dock := CenterContainer.new()
+	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	dock.offset_top = -115
+	dock.offset_bottom = -10
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dock)
+	dock.add_child(skill_panel)
+	GothicTheme.illuminate(skill_panel, GothicTheme.COL_GOLD, 14)
 	var skill_row := HBoxContainer.new()
 	skill_row.add_theme_constant_override("separation", 14)
 	skill_panel.add_child(skill_row)
@@ -160,21 +180,24 @@ func _build_ui() -> void:
 	active_group.add_theme_constant_override("separation", 3)
 	skill_row.add_child(active_group)
 	var active_heading := Label.new()
-	active_heading.text = "AKTIVE WAFFEN"
-	active_heading.add_theme_font_size_override("font_size", 9)
+	active_heading.text = str(_player.weapons[_player.primary_weapon].name).to_upper()
+	active_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	active_heading.add_theme_font_size_override("font_size", 11)
 	active_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	active_group.add_child(active_heading)
 	_weapons_box = HBoxContainer.new()
+	_weapons_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_weapons_box.custom_minimum_size.x = 128
 	_weapons_box.add_theme_constant_override("separation", 5)
 	active_group.add_child(_weapons_box)
-	var divider := VSeparator.new()
-	skill_row.add_child(divider)
+	_divider = VSeparator.new()
+	skill_row.add_child(_divider)
 	var passive_group := VBoxContainer.new()
 	passive_group.add_theme_constant_override("separation", 3)
 	skill_row.add_child(passive_group)
 	var passive_heading := Label.new()
-	passive_heading.text = "PASSIVE RELIKTE"
-	passive_heading.add_theme_font_size_override("font_size", 9)
+	passive_heading.text = "RELIKTE"
+	passive_heading.add_theme_font_size_override("font_size", 11)
 	passive_heading.add_theme_color_override("font_color", Color(0.67, 0.75, 0.93))
 	passive_group.add_child(passive_heading)
 	_passives_box = HBoxContainer.new()
@@ -239,7 +262,8 @@ func _build_ui() -> void:
 	add_child(_banner_box)
 	_banner_title = Label.new()
 	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_title.add_theme_font_size_override("font_size", 32)
+	_banner_title.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	_banner_title.add_theme_font_size_override("font_size", 27)
 	_banner_title.add_theme_color_override("font_color", Color(1.0, 0.22, 0.32))
 	_banner_title.add_theme_constant_override("outline_size", 6)
 	_banner_box.add_child(_banner_title)
@@ -251,15 +275,10 @@ func _build_ui() -> void:
 	# Bottom-Right Achievement Unlock Toast!
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_toast_panel.position = Vector2(-340, -90)
+	_toast_panel.position = Vector2(-340, -200)
 	_toast_panel.custom_minimum_size = Vector2(320, 70)
 	_toast_panel.visible = false
-	var tst := StyleBoxFlat.new()
-	tst.bg_color = Color(0.08, 0.04, 0.12, 0.96)
-	tst.border_color = Color(1.0, 0.82, 0.25)
-	tst.set_border_width_all(3)
-	tst.set_content_margin_all(10)
-	_toast_panel.add_theme_stylebox_override("panel", tst)
+	GothicTheme.illuminate(_toast_panel, GothicTheme.COL_GOLD, 12)
 	add_child(_toast_panel)
 	_toast_lbl = Label.new()
 	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -280,7 +299,7 @@ func _build_ui() -> void:
 	_end_panel.position = Vector2(-310, -245)
 	_end_panel.custom_minimum_size = Vector2(620, 490)
 	_end_panel.visible = false
-	_end_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON, Color(0.055, 0.025, 0.075, 0.97), 3, 22))
+	GothicTheme.illuminate(_end_panel, GothicTheme.COL_GOLD, 22)
 	add_child(_end_panel)
 
 	var ev := VBoxContainer.new()
@@ -337,7 +356,7 @@ func _process(delta: float) -> void:
 
 	_xp_bar.max_value = _player.xp_to_next
 	_xp_bar.value = _player.xp
-	_lvl_label.text = "LV. %d  |  Gold: %d  |  Blut x%.2f" % [_player.level, int(SaveManager.data.gold), _player.blood_damage_mult]
+	_lvl_label.text = "STUFE %d    ·    %d GOLD    ·    BLUT ×%.2f" % [_player.level, int(SaveManager.data.gold), _player.blood_damage_mult]
 
 	_hp_bar.max_value = _player.max_hp
 	_hp_bar.value = _player.hp
@@ -346,15 +365,21 @@ func _process(delta: float) -> void:
 	_stamina_bar.max_value = _player.max_stamina
 	_stamina_bar.value = _player.stamina
 
-	_dash_label.text = ("Dash [SPACE]: BEREIT   " if _player.dash_cd_timer <= 0.0 else "Dash: %.1fs   " % _player.dash_cd_timer)
+	_dash_label.text = ("[SPACE]  BEREIT     " if _player.dash_cd_timer <= 0.0 else "DASH  %.1fs     " % _player.dash_cd_timer)
 	_aim_label.text = "[Q] " + ("AUTO-AIM" if _player.auto_aim else "MAUS-AIM")
 
 	var mins := int(_main.elapsed_time / 60.0)
 	var secs := int(_main.elapsed_time) % 60
 	_timer_label.text = "%02d:%02d" % [mins, secs]
-	_kills_label.text = "Kills: %d  |  Gegner: %d  |  FPS: %d" % [_main.total_kills, _main.active_enemy_count, Engine.get_frames_per_second()]
+	_kills_label.text = "%d BESIEGT     ·     %d FEINDE" % [_main.total_kills, _main.active_enemy_count]
+	_kills_label.tooltip_text = "%d FPS" % Engine.get_frames_per_second()
 
 	_refresh_weapon_badges()
+	for id in _cooldowns:
+		var wait := float(_player._weapon_timers.get(id, 0.0))
+		var w: Dictionary = _player.weapons[id]
+		var interval := maxf(.12, float(w.cooldown) * _player.cooldown_mult * (.72 if _player.bloodlust_active else 1.0) * (.65 if w.evolved else 1.0))
+		_cooldowns[id].size.x = 46.0 * clampf(1.0-wait/interval,0,1)
 	_coop_refresh_timer -= delta
 	if _coop_refresh_timer <= 0.0:
 		_coop_refresh_timer = 0.15
@@ -389,6 +414,7 @@ func _refresh_weapon_badges() -> void:
 	if sig == _last_weapons_sig:
 		return
 	_last_weapons_sig = sig
+	_cooldowns.clear()
 	for c in _weapons_box.get_children():
 		c.queue_free()
 	for c in _passives_box.get_children():
@@ -399,12 +425,17 @@ func _refresh_weapon_badges() -> void:
 			continue
 		var level_text := "EVO" if bool(w.evolved) else "Lv.%d" % int(w.level)
 		_weapons_box.add_child(_make_skill_slot(str(wid), level_text, Color(w.color), "%s · %s" % [str(w.name), level_text]))
+	var has_passive := false
 	for passive_id in WeaponData.PASSIVES.keys():
 		var level := int(_player.passives.get(passive_id, 0))
 		if level <= 0:
 			continue
+		has_passive = true
 		var passive: Dictionary = WeaponData.PASSIVES[passive_id]
 		_passives_box.add_child(_make_skill_slot(str(passive_id), "Lv.%d" % level, Color(0.7, 0.78, 0.96), "%s · %s · Stufe %d" % [str(passive.name), str(passive.desc), level]))
+
+	_passives_box.get_parent().visible = has_passive
+	_divider.visible = has_passive
 
 func _make_skill_slot(ability_id: String, badge_text: String, tint: Color, tooltip: String) -> Control:
 	var slot := Control.new()
@@ -432,12 +463,20 @@ func _make_skill_slot(ability_id: String, badge_text: String, tint: Color, toolt
 	badge.size = Vector2(47, 15)
 	badge.text = badge_text
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.add_theme_font_size_override("font_size", 8)
+	badge.add_theme_font_size_override("font_size", 11)
 	badge.add_theme_color_override("font_color", Color(1.0, 0.92, 0.8))
 	badge.add_theme_constant_override("outline_size", 3)
 	badge.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.03, 0.95))
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(badge)
+	if _player.weapons.has(ability_id) and _player.weapons[ability_id].category != "orbital":
+		var charge := ColorRect.new()
+		charge.color = tint.lightened(.3)
+		charge.position.y = 50
+		charge.size.y = 2
+		charge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(charge)
+		_cooldowns[ability_id] = charge
 	return slot
 
 func _refresh_coop_box() -> void:
@@ -461,7 +500,7 @@ func _on_combo_updated(combo_count: int, rank: String, bloodlust_ratio: float, b
 
 func _on_wave_announced(title: String, sub: String) -> void:
 	_banner_title.text = title
-	_banner_title.add_theme_color_override("font_color", Color(1.0, 0.22, 0.32))
+	_banner_title.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	_banner_sub.text = sub
 	_banner_box.visible = true
 	_banner_box.modulate.a = 1.0
@@ -542,8 +581,13 @@ class MinimapControl extends Control:
 		_p = p
 		_m = m
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.08, 0.82), true)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.55, 0.14, 0.24, 0.9), false, 2.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color("101119df"), true)
+		draw_rect(Rect2(Vector2.ZERO, size), GothicTheme.COL_IRON, false, 2.0)
+		for r in [23,46,66]:
+			draw_arc(size*.5,r,0,TAU,64,Color("d4b48148"),1,true)
+		draw_line(Vector2(70,0),Vector2(70,140),Color("d4b48144"))
+		draw_line(Vector2(0,70),Vector2(140,70),Color("d4b48144"))
+		draw_string(GothicTheme.FONT_DISPLAY,Vector2(65,14),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,GothicTheme.COL_GOLD)
 		if not _p or not _m:
 			return
 		var half := size * 0.5

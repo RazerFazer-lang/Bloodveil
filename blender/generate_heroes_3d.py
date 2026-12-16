@@ -339,64 +339,72 @@ def base_body(b, m, skin=True, boots="leather_dark", legs="leather", arms="leath
 # ------------------------------------------------------------------ heroes --
 
 def build_blood_knight(b, m):
-    """Krieger: full plate with crimson tabard and cape, great helm, sword and shield."""
-    base_body(b, m, skin=False, boots="steel", legs="chain", arms="chain", hands="steel_dark", feet=False)
+    """Blood Knight: open-faced black steel plate, shoulder-length hair and crimson mantle."""
+    base_body(b, m, skin=True, boots="steel_dark", legs="chain", arms="chain", hands="steel_dark", feet=False)
+    face(b, m, beard=False)
+    # Shoulder-length locks frame the face and sit clear of the collar and pauldrons.
+    b.sphere("head", (0.0, 0.075, 1.665), (0.095, 0.06, 0.145), m["hair"], segs=16)
+    for sx in (-1, 1):
+        b.sphere("head", (0.092 * sx, -0.005, 1.69), (0.024, 0.045, 0.115), m["hair"], rot=(0, 0, 0.10 * sx), segs=16)
+        b.sphere("head", (0.073 * sx, -0.048, 1.755), (0.028, 0.055, 0.075), m["hair"], rot=(0, -0.35 * sx, 0), segs=16)
+    # A narrow, broken steel circlet keeps the head armor readable without hiding the face.
+    b.torus("head", (0.0, 0.0, 1.825), 0.102, 0.012, m["steel_dark"], scale=(0.88, 1.0, 0.52))
+    b.sphere("head", (0.0, -0.101, 1.82), (0.018, 0.012, 0.025), m["blood_glow"], segs=12)
     def side(s, sx):
         # greaves, knee cops, rounded sabatons with a toe plate
-        b.lathe(f"shin.{s}", (0.11 * sx, 0.01), [(0.056, 0.1), (0.068, 0.2), (0.074, 0.34), (0.066, 0.47)], m["steel"])
-        b.sphere(f"shin.{s}", (0.11 * sx, -0.05, 0.53), (0.068, 0.05, 0.064), m["steel"])
-        b.torus(f"shin.{s}", (0.11 * sx, -0.05, 0.53), 0.05, 0.01, m["gold"], rot=(math.pi / 2, 0, 0), scale=(1, 1, 1))
-        b.sphere(f"foot.{s}", (0.11 * sx, -0.045, 0.055), (0.068, 0.14, 0.055), m["steel"])
+        b.lathe(f"shin.{s}", (0.11 * sx, 0.01), [(0.056, 0.1), (0.068, 0.2), (0.074, 0.34), (0.066, 0.47)], m["steel_dark"])
+        b.sphere(f"shin.{s}", (0.11 * sx, -0.05, 0.53), (0.068, 0.05, 0.064), m["steel_dark"])
+        b.torus(f"shin.{s}", (0.11 * sx, -0.05, 0.53), 0.05, 0.008, m["steel"], rot=(math.pi / 2, 0, 0), scale=(1, 1, 1))
+        b.sphere(f"foot.{s}", (0.11 * sx, -0.045, 0.055), (0.068, 0.14, 0.055), m["steel_dark"])
         b.sphere(f"foot.{s}", (0.11 * sx, 0.04, 0.06), (0.064, 0.07, 0.06), m["steel_dark"])
         # cuisses
-        b.lathe(f"thigh.{s}", (0.105 * sx, -0.01), [(0.072, 0.6), (0.085, 0.72), (0.094, 0.88), (0.09, 0.93)], m["steel"])
+        b.lathe(f"thigh.{s}", (0.105 * sx, -0.01), [(0.072, 0.6), (0.085, 0.72), (0.094, 0.88), (0.09, 0.93)], m["steel_dark"])
         # layered pauldrons: dome plus two lames, gold rim
         px = 0.215 * sx
-        b.sphere(f"shoulder.{s}", (px, 0.0, 1.465), (0.105, 0.11, 0.075), m["steel"])
+        pauldron_mat = m["steel"] if s == "L" else m["steel_dark"]
+        b.sphere(f"shoulder.{s}", (px, 0.0, 1.465), (0.105, 0.11, 0.075), pauldron_mat)
         b.sphere(f"shoulder.{s}", (px + 0.02 * sx, 0.0, 1.425), (0.1, 0.105, 0.06), m["steel_dark"])
-        b.sphere(f"shoulder.{s}", (px + 0.035 * sx, 0.0, 1.39), (0.09, 0.1, 0.05), m["steel"])
-        b.torus(f"shoulder.{s}", (px, 0.0, 1.465), 0.098, 0.008, m["gold"], scale=(1.0, 1.08, 0.7))
+        b.sphere(f"shoulder.{s}", (px + 0.035 * sx, 0.0, 1.39), (0.09, 0.1, 0.05), pauldron_mat)
+        b.torus(f"shoulder.{s}", (px, 0.0, 1.465), 0.098, 0.008, m["steel"], scale=(1.0, 1.08, 0.7))
+        if s == "L":
+            b.sphere(f"shoulder.{s}", (px, -0.105, 1.465), (0.035, 0.012, 0.035), m["blood_glow"], segs=12)
         # rerebrace, couter, vambrace
         ua = Vector(BONES[f"upper_arm.{s}"][1]) - Vector(BONES[f"upper_arm.{s}"][0])
         fa = Vector(BONES[f"forearm.{s}"][1]) - Vector(BONES[f"forearm.{s}"][0])
-        b.cyl(f"upper_arm.{s}", bone_mid(f"upper_arm.{s}", 0.55), 0.064, 0.17, m["steel"], r2=0.058, rot=ua.to_track_quat("Z", "Y").to_euler())
+        b.cyl(f"upper_arm.{s}", bone_mid(f"upper_arm.{s}", 0.55), 0.064, 0.17, m["steel_dark"], r2=0.058, rot=ua.to_track_quat("Z", "Y").to_euler())
         b.sphere(f"forearm.{s}", BONES[f"forearm.{s}"][0], (0.058, 0.066, 0.056), m["steel"])
-        b.cyl(f"forearm.{s}", bone_mid(f"forearm.{s}", 0.6), 0.054, 0.19, m["steel"], r2=0.066, rot=fa.to_track_quat("Z", "Y").to_euler())
+        b.cyl(f"forearm.{s}", bone_mid(f"forearm.{s}", 0.6), 0.054, 0.19, m["steel_dark"], r2=0.066, rot=fa.to_track_quat("Z", "Y").to_euler())
     mirror(side)
     # breastplate (lathe, flattened), central ridge, gorget and fauld lames
     b.lathe("chest", (0.0, -0.01), [(0.15, 1.24), (0.19, 1.3), (0.205, 1.38), (0.19, 1.46), (0.12, 1.5), (0.08, 1.51)],
-            m["steel"], scale=(1.0, 0.72, 1.0))
+            m["steel_dark"], scale=(1.0, 0.72, 1.0))
     b.box("chest", (0, -0.15, 1.37), (0.018, 0.02, 0.22), m["steel"], rot=(0.12, 0, 0), bevel=0.008)
-    b.lathe("neck", (0.0, 0.0), [(0.13, 1.47), (0.11, 1.52), (0.085, 1.58), (0.08, 1.6)], m["steel"])
+    b.lathe("neck", (0.0, 0.0), [(0.105, 1.47), (0.09, 1.52), (0.074, 1.57), (0.068, 1.6)], m["steel_dark"])
+    b.torus("neck", (0.0, 0.0, 1.49), 0.092, 0.009, m["steel"], scale=(1.0, 0.8, 0.72))
     for i in range(3):
         b.lathe("spine", (0.0, 0.0), [(0.16 + i * 0.008, 1.24 - i * 0.05), (0.168 + i * 0.008, 1.2 - i * 0.05),
                                       (0.162 + i * 0.008, 1.18 - i * 0.05)], m["steel"], scale=(1.0, 0.78, 1.0))
     b.torus("hips", (0, 0.0, 1.06), 0.17, 0.02, m["leather_dark"], scale=(1.0, 0.8, 1.0))      # belt
-    b.box("hips", (0, -0.14, 1.06), (0.07, 0.03, 0.06), m["gold"], bevel=0.008)                # buckle
-    # crimson tabard wrapping the front, split so the thighs swing freely
-    b.sheet("hips", (0.0, -0.13, 1.04), 0.26, (0.0, -0.17, 0.66), 0.2, m["crimson"], bulge=-0.05, thickness=0.012)
-    b.sheet("chest", (0.0, -0.13, 1.45), 0.24, (0.0, -0.165, 1.24), 0.26, m["crimson"], bulge=-0.06, thickness=0.01)
-    b.box("chest", (0, -0.185, 1.34), (0.035, 0.012, 0.15), m["gold"], bevel=0.004)           # cross
-    b.box("chest", (0, -0.185, 1.37), (0.11, 0.012, 0.035), m["gold"], bevel=0.004)
+    b.box("hips", (0, -0.14, 1.06), (0.07, 0.03, 0.06), m["steel"], bevel=0.008)               # buckle
+    # Split crimson tassets follow the thighs so the cloth stays clear while running.
+    for s, sx in (("L", 1), ("R", -1)):
+        cx = 0.105 * sx
+        panel = [(cx - 0.068, -0.125, 0.99), (cx + 0.068, -0.125, 0.99),
+                 (cx + 0.062, -0.15, 0.78), (cx + 0.044, -0.16, 0.72),
+                 (cx, -0.16, 0.66), (cx - 0.044, -0.16, 0.72), (cx - 0.062, -0.15, 0.78)]
+        b.mesh(f"thigh.{s}", panel, [(0, 6, 5, 4, 3, 2, 1)], m["crimson"], thickness=0.018)
+        trim = [(cx - 0.008, -0.145, 0.97), (cx + 0.008, -0.145, 0.97),
+                (cx + 0.006, -0.17, 0.78), (cx, -0.175, 0.735), (cx - 0.006, -0.17, 0.78)]
+        b.mesh(f"thigh.{s}", trim, [(0, 4, 3, 2, 1)], m["steel"], thickness=0.006)
+    # A diagonal mantle strap keeps the breastplate readable and matches the concept art.
+    b.sheet("chest", (-0.15, -0.135, 1.49), 0.075, (0.09, -0.17, 1.24), 0.07,
+            m["crimson"], bulge=-0.02, thickness=0.018, rows=7, cols=4)
+    b.sphere("chest", (0, -0.187, 1.385), (0.035, 0.012, 0.045), m["blood_glow"], segs=12)
+    b.sphere("chest", (0, -0.197, 1.385), (0.012, 0.006, 0.022), m["steel"], segs=10)
     # cape: gathered at the shoulders, wrapping the back, flaring out at the bottom
     b.sheet("chest", (0.0, 0.11, 1.49), 0.36, (0.0, 0.34, 0.5), 0.62, m["crimson"], bulge=0.09, thickness=0.014,
             rows=8, cols=10, wave=0.025)
-    b.sheet("chest", (0.0, 0.105, 1.5), 0.4, (0.0, 0.14, 1.43), 0.44, m["gold"], bulge=0.08, thickness=0.02, rows=1, cols=10)
-    # great helm (lathe): rounded crown, straight sides, flared rim
-    b.lathe("head", (0.0, -0.005), [(0.0, 1.9), (0.06, 1.893), (0.1, 1.87), (0.118, 1.83), (0.122, 1.76),
-                                     (0.121, 1.66), (0.128, 1.6), (0.134, 1.585)], m["steel"])
-    b.box("head", (0, -0.118, 1.74), (0.18, 0.02, 0.02), m["visor"], bevel=0.004)             # eye slit
-    b.box("head", (0, -0.123, 1.71), (0.024, 0.018, 0.22), m["gold"], bevel=0.004)           # nasal cross
-    b.box("head", (0, -0.123, 1.765), (0.2, 0.018, 0.02), m["gold"], bevel=0.004)
-    for row in range(3):
-        for col in range(3):
-            b.box("head", (0.04 + col * 0.022, -0.12, 1.66 - row * 0.022), (0.01, 0.02, 0.01), m["visor"], bevel=0.0)
-    b.box("head", (0, 0.0, 1.9), (0.018, 0.2, 0.03), m["gold"], bevel=0.006)                 # crest ridge
-    for i in range(9):
-        t = i / 8
-        b.sphere("head", (0, -0.03 + t * 0.3, 1.94 - t * t * 0.16), (0.026, 0.04, 0.05 - t * 0.012), m["crimson"], segs=10)
-    for sx in (-1, 1):
-        b.sphere("head", (0.04 * sx, -0.108, 1.74), (0.012, 0.006, 0.006), m["eye_glow"], segs=8)
+    b.sheet("chest", (0.0, 0.105, 1.5), 0.4, (0.0, 0.14, 1.43), 0.44, m["steel_dark"], bulge=0.08, thickness=0.02, rows=1, cols=10)
 
     # --- broadsword in the right hand: blade points forward-down from the fist
     hx, hy, hz = BONES["hand.R"][0]
@@ -429,14 +437,13 @@ def build_blood_knight(b, m):
     pts = [(-0.23, 0, 0.22), (0.23, 0, 0.22), (0.22, 0, 0.0), (0.16, 0, -0.18), (0.0, 0, -0.32), (-0.16, 0, -0.18), (-0.22, 0, 0.0)]
     rotm = Euler((0.0, 0.0, math.radians(70))).to_matrix()
     world = [tuple(center + rotm @ Vector(p)) for p in pts]
-    b.mesh("forearm.L", world, [tuple(range(len(world)))], m["crimson"], thickness=0.04, prop=True)
+    b.mesh("forearm.L", world, [tuple(range(len(world)))], m["steel_dark"], thickness=0.04, prop=True)
     rim = [tuple(center + rotm @ (Vector(p) * 1.07) + rotm @ Vector((0, 0.018, 0))) for p in pts]
     b.mesh("forearm.L", rim, [tuple(range(len(rim)))], m["steel"], thickness=0.03, prop=True)
-    b.sphere("forearm.L", tuple(center + rotm @ Vector((0, -0.045, 0.02))), (0.06, 0.02, 0.06), m["gold"], prop=True)   # boss
-    b.box("forearm.L", tuple(center + rotm @ Vector((0, -0.03, 0.0))), (0.03, 0.01, 0.4), m["gold"],
-          rot=Euler((0, 0, math.radians(70))), bevel=0.003, prop=True)
-    b.box("forearm.L", tuple(center + rotm @ Vector((0, -0.03, 0.06))), (0.3, 0.01, 0.03), m["gold"],
-          rot=Euler((0, 0, math.radians(70))), bevel=0.003, prop=True)
+    b.sphere("forearm.L", tuple(center + rotm @ Vector((0, -0.045, 0.02))), (0.06, 0.02, 0.06), m["steel"], prop=True)  # boss
+    rune = [tuple(center + rotm @ Vector(p)) for p in ((0, -0.067, 0.19), (0.07, -0.067, 0.02),
+                                                        (0, -0.067, -0.16), (-0.07, -0.067, 0.02))]
+    b.mesh("forearm.L", rune, [(0, 1, 2, 3)], m["blood_glow"], thickness=0.012, prop=True)
 
 
 def bone_dir_euler(name):
@@ -773,7 +780,7 @@ def export_hero(hero_id, builder_fn, m):
     tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
     print(f"HERO_GLB: {hero_id} tris={tris} props={[p.name for p in props]}")
     # park this hero beside the next one in the .blend
-    arm.location.x = len(bpy.data.armatures) * 1.5
+    arm.location.x = 0.0 if ONLY else (len(bpy.data.armatures) - 1) * 1.5
 
 
 def main():
@@ -785,8 +792,15 @@ def main():
         if ONLY and hero_id not in ONLY:
             continue
         export_hero(hero_id, fn, m)
-    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+    blend_path = BLEND_PATH
+    if ONLY:
+        only_name = "_".join(sorted(ONLY))
+        blend_path = os.path.join(ROOT, "blender", "characters", only_name + ".blend")
+    os.makedirs(os.path.dirname(blend_path), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 
 
 if __name__ == "__main__":
-    main()
+    # Keep the original command working without replacing the new party with prototypes.
+    import runpy
+    runpy.run_path(os.path.join(ROOT, "blender", "veil_party.py"), run_name="__main__")

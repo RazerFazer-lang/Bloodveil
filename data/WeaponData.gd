@@ -63,6 +63,12 @@ const EVOLUTIONS := {
 	"seraphic_bell": {"passive": "healing_aura", "evo_name": "GLOCKE DES ERLÖSERS", "desc": "Ein heiliger Klang heilt die Gruppe weit über den Sanktumkreis hinaus."},
 }
 
+static func primary(hero_id: String, equipment: Dictionary) -> String:
+	var id := str(equipment.get("weapon", {}).get("id", ""))
+	if FORGE.has(id) or EVOLUTIONS.has(id):
+		return id
+	return str(CharacterData.get_char(hero_id).get("start_weapon", "knight_sword"))
+
 static func get_all_weapons() -> Dictionary:
 	return {
 		"crimson_scythe": {

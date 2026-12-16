@@ -83,6 +83,8 @@ func _ready() -> void:
 	tex_menu_bg = _load_png("res://assets/art/menu_cinematic.png")
 	tex_training_dummy = _load_png("res://assets/sprites/training_dummy.png")
 	biome_key_arts = {
+		"sakura_ford": _load_png("res://assets/art/biomes/sakura_ford.png"),
+		"honey_vale": _load_png("res://assets/art/biomes/honey_vale.png"),
 		"verdant_forest": _load_png("res://assets/art/biomes/forest.png"),
 		"cursed_graveyard": _load_png("res://assets/art/biomes/graveyard.png"),
 		"blood_cathedral": _load_png("res://assets/art/biomes/cathedral.png"),

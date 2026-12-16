@@ -15,6 +15,24 @@ const BIOMES := {
 		"particle_texture": "forest", "particle_settings": {"amount": 180, "lifetime": 8.0, "direction": Vector2(0.08, -0.5), "spread": 50.0, "gravity": Vector2(3, -9), "velocity_min": 5.0, "velocity_max": 22.0, "scale_min": 0.09, "scale_max": 0.2},
 		"boss_name": "EIKTHYRN, HIRSCHKÖNIG DER WURZELN", "win_ach": "win_forest",
 	},
+	"sakura_ford": {
+		"id":"sakura_ford", "name":"Blütenfurt", "garden":true,
+		"desc":"Kirschblüten an einem glasklaren Bach.",
+		"long_desc":"Zwischen rosa Baumkronen führt eine Furt zum alten Sonnentor. Der Bach ist flach genug, um ihn überall zu durchqueren.",
+		"weather_name":"Blütenregen", "unlock_level":1, "recommended_level":1, "world_tone":"MORGENROT",
+		"ambient":Color("ffede0"), "floor_tint":Color("a8dcaa"), "torch_color":Color("ffd190"), "ash_color":Color("ffacd4"),
+		"weather_color":Color("96c8ed"), "particle_texture":"forest", "particle_settings":{"amount":145},
+		"boss_name":"AYAME, HÜTERIN DER FURT", "win_ach":"win_ford"
+	},
+	"honey_vale": {
+		"id":"honey_vale", "name":"Lavendeltal", "garden":true,
+		"desc":"Goldenes Abendlicht und alte Windmühlen.",
+		"long_desc":"Über den Lavendel ziehen die Schatten der Mühlenflügel. Folge dem geschwungenen Feldweg durch das Tal bis zum letzten Licht.",
+		"weather_name":"Goldstaub", "unlock_level":1, "recommended_level":1, "world_tone":"GOLDENE STUNDE",
+		"ambient":Color("ffda9e"), "floor_tint":Color("ede6af"), "torch_color":Color("ffcf74"), "ash_color":Color("ffed95"),
+		"weather_color":Color("efbb89"), "particle_texture":"forest", "particle_settings":{"amount":92},
+		"boss_name":"AUREL, DER ERNTEKÖNIG", "win_ach":"win_vale"
+	},
 	"cursed_graveyard": {
 		"id": "cursed_graveyard", "name": "Verfluchter Friedhof",
 		"desc": "Nebelige Gräber, Fackeln & endlose Untote.",

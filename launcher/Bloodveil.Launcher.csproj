@@ -7,12 +7,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Bloodveil.Launcher</AssemblyName>
     <RootNamespace>Bloodveil.Launcher</RootNamespace>
-    <Version>0.4.2</Version>
+    <Version>0.4.4</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishTrimmed>false</PublishTrimmed>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
     <Resource Include="..\assets\art\menu_cinematic.png" Link="Assets\menu_cinematic.png" />
   </ItemGroup>
 </Project>

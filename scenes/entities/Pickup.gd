@@ -105,6 +105,5 @@ func step_pickup(delta: float, player: Player) -> void:
 			else:
 				GameEvents.xp_gained.emit(value)
 			AudioSynth.play_pickup(kind)
-			if kind == "equipment" and int(item_data.get("rarity", 0)) >= EquipmentData.Rarity.LEGENDARY:
-				AudioSynth.play_level_up()
+
 			deactivate()

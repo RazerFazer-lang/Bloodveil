@@ -18,7 +18,9 @@ const SFX_FILES := {
 	"xp": "res://assets/audio/sourced/pickups/gem.ogg",
 	"health": "res://assets/audio/sourced/pickups/health.ogg",
 	"blood_crystal": "res://assets/audio/sourced/pickups/coin-bag.ogg",
-	"level_up": "res://assets/audio/sourced/pickups/power-up.ogg",
+	"level_up": "res://assets/audio/veil/ascend.wav",
+	"treasure": "res://assets/audio/veil/treasure.wav",
+	"relic": "res://assets/audio/veil/relic.wav",
 	"chest_open": "res://assets/audio/sourced/pickups/chest-open.ogg",
 	"chest_reward": "res://assets/audio/sourced/pickups/coin-bag.ogg",
 	"announcer": "res://assets/audio/sourced/magic/summon.ogg",
@@ -72,6 +74,7 @@ const AMBIENCE_SCENES := {
 
 const EXCLUSIVE_SFX := ["lightning", "announcer", "chest_open", "blood_explosion"]
 const SFX_RATE_LIMIT_MS := {
+	"treasure": 145, "relic": 145, "level_up": 300,
 	"hit_flesh": 55,
 	"hit_crit": 110,
 	"blood_splat": 85,
@@ -80,6 +83,7 @@ const SFX_RATE_LIMIT_MS := {
 
 var _players: Array[AudioStreamPlayer] = []
 var _idx := 0
+var _milestone := AudioStreamPlayer.new()
 var _xp_pitch_step := 0
 var _xp_reset_timer := 0.0
 var _sfx_cache: Dictionary = {}
@@ -99,6 +103,8 @@ var _music_biome: String = "cursed_graveyard"
 var _ambience_mode: String = "none"
 
 func _ready() -> void:
+	_milestone.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_milestone)
 	for i in range(18):
 		var player := AudioStreamPlayer.new()
 		player.bus = "Master"
@@ -131,6 +137,9 @@ func _ready() -> void:
 			_sfx_cache[key] = variations
 		else:
 			_sfx_cache[key] = _load_audio(str(path_spec), false)
+
+	for id in WeaponData.get_all_weapons().keys() + ["dash"]:
+		_sfx_cache["veil_" + id] = _load_audio("res://assets/audio/veil/%s.wav" % id, false)
 
 	for key in MUSIC_FILES.keys():
 		_music_streams[key] = _load_audio(str(MUSIC_FILES[key]), true)
@@ -231,6 +240,8 @@ func set_music_mode(mode: String) -> void:
 	_music_tween = fade
 
 func set_ambience_mode(mode: String) -> void:
+	if mode in ["sakura_ford", "honey_vale"]:
+		mode = "verdant_forest"
 	if mode == _ambience_mode:
 		return
 	if mode == "none":
@@ -320,7 +331,13 @@ func _setting_db(key: String, default_value: float, multiplier: float) -> float:
 	var linear := clampf(volume * multiplier, 0.0, 1.0)
 	return -80.0 if linear <= 0.0001 else linear_to_db(linear)
 
+func play_drop(rarity: int) -> void:
+	_play_key("relic" if rarity >= EquipmentData.Rarity.EPIC else "treasure", 0.94 + rarity * 0.035, -9.0)
+
 func play_weapon(wid: String) -> void:
+	var layer := "veil_" + wid
+	if _sfx_cache.has(layer) and Time.get_ticks_msec() - int(_last_sfx_msec.get(layer, -100)) >= 95:
+		_play_key(layer, randf_range(0.975, 1.025), -11.5)
 	match wid:
 		"crimson_scythe": _play_key("scythe", randf_range(0.92, 1.08), -7.5)
 		"knight_sword": _play_key("scythe", randf_range(0.78, 0.9), -7.0)
@@ -330,6 +347,7 @@ func play_weapon(wid: String) -> void:
 		"hellfire_nova": _play_key("fire", randf_range(0.9, 1.08), -5.0)
 		"lightning_storm": _play_key("lightning", randf_range(0.92, 1.15), -6.5)
 		"plague_flask": _play_key("plague", randf_range(0.92, 1.12), -8.5)
+		"seraphic_bell", "bone_minions", "soul_orbitals": pass
 		_: _play_key("dagger", randf_range(0.9, 1.1), -10.0)
 
 func play_hit(is_crit: bool = false) -> void:
@@ -348,7 +366,8 @@ func play_shatter_combo() -> void:
 	_play_key("shatter", randf_range(0.92, 1.1), -4.5)
 
 func play_dash() -> void:
-	_play_key("dash", randf_range(0.94, 1.12), -8.0)
+	_play_key("veil_dash", 1.0, -11.0)
+	_play_key("dash", randf_range(0.94, 1.12), -10.0)
 
 func play_xp() -> void:
 	play_pickup("xp")
@@ -368,7 +387,7 @@ func play_pickup(kind: String) -> void:
 			_play_key("xp", pitch, -10.0)
 
 func play_level_up() -> void:
-	_play_key("level_up", randf_range(0.98, 1.04), -3.5)
+	_play_key("level_up", 1.0, -7.0)
 
 func play_chest_jingle() -> void:
 	_play_key("chest_open", 1.0, -6.0)
@@ -408,8 +427,12 @@ func _play_key(key: String, pitch: float, vol_db: float) -> void:
 	var sfx_volume := 0.85
 	if SaveManager and not SaveManager.data.is_empty():
 		sfx_volume = float(SaveManager.data.settings.get("sfx_volume", 0.85))
-	var player := _players[_idx]
-	_idx = (_idx + 1) % _players.size()
+	var player := _milestone if key == "level_up" else _players[_idx]
+	if player != _milestone:
+		_idx = (_idx + 1) % _players.size()
+	for old_key in _active_sfx_by_key.keys():
+		if _active_sfx_by_key[old_key] == player:
+			_active_sfx_by_key.erase(old_key)
 	player.stream = stream
 	player.pitch_scale = pitch
 	player.volume_db = vol_db + (-80.0 if sfx_volume <= 0.0001 else linear_to_db(sfx_volume))

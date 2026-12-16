@@ -32,13 +32,15 @@ static func instance(asset: String) -> Node3D:
 	_apply_detail(node)
 	return node
 
-## The new rigged heroes (blender/generate_heroes_3d.py) by hero id; falls back to
+## The rigged heroes by hero id, with fallback to
 ## the old stand-in model for heroes that have no 3D model yet.
 static func hero(hero_id: String = "") -> Node3D:
 	var path := "res://assets/models/heroes/%s.glb" % hero_id
 	if not hero_id.is_empty() and ResourceLoader.exists(path):
-		# no world-space detail here: on a moving body the noise would crawl over it
-		var rigged := (load(path) as PackedScene).instantiate() as Node3D
+		# A preview and a player use separate skeletons from the same packed scene.
+		if not _scenes.has(path):
+			_scenes[path] = load(path)
+		var rigged := (_scenes[path] as PackedScene).instantiate() as Node3D
 		for child in rigged.find_children("*", "MeshInstance3D", true, false):
 			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		return rigged

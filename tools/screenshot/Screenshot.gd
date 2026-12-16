@@ -22,6 +22,9 @@ func _ready() -> void:
 			continue
 		match parts[0]:
 			"scene": _scene_path = parts[1]
+			"hero":
+				if CharacterData.is_playable(parts[1]):
+					SaveManager.data.selected_character = parts[1]
 			"out": _out_path = parts[1]
 			"wait": _wait = maxf(0.5, parts[1].to_float())
 			"zoom": _zoom = parts[1].to_float()

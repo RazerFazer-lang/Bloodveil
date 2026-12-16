@@ -114,7 +114,7 @@ public partial class MainWindow : Window
             _launcherAsset = _latestRelease.Assets.FirstOrDefault(a => a.Name.Equals(GameInstallService.LauncherAssetName, StringComparison.OrdinalIgnoreCase));
 
             BuildLabel.Text = _latestRelease.Name.Length > 0 ? _latestRelease.Name : "LATEST RELEASE";
-            VersionLabel.Text = _latestRelease.TagName;
+            VersionLabel.Text = _installedGame?.Version ?? _latestRelease.TagName;
             ReleaseTitleLabel.Text = _latestRelease.Name.Length > 0 ? _latestRelease.Name : $"Bloodveil {_latestRelease.TagName}";
             ReleaseBodyLabel.Text = FormatReleaseNotes(_latestRelease.Body);
             PatchNotesButton.IsEnabled = Uri.TryCreate(_latestRelease.HtmlUrl, UriKind.Absolute, out _);
@@ -132,7 +132,7 @@ public partial class MainWindow : Window
             StatusLabel.Text = _canUpdateLauncher
                 ? $"Launcher-Update {_latestRelease.TagName} verfügbar."
                 : _canUpdateGame ? $"Spiel-Update {_latestRelease.TagName} verfügbar."
-                : $"Du nutzt den neuesten Release {_latestRelease.TagName}.";
+                : $"Installierte Version: {installed?.Version ?? CurrentLauncherVersion}.";
             _settings.GitHubRepository = _settings.GitHubRepository.Trim();
             RefreshActionButtons();
         }

@@ -10,14 +10,18 @@ namespace Bloodveil.Launcher;
 
 public sealed class GitHubReleaseClient
 {
-    private static readonly HttpClient Client = CreateClient();
+    private static readonly HttpClient SharedClient = CreateClient();
+    private readonly HttpClient Client;
+    public GitHubReleaseClient() : this(SharedClient) { }
+    internal GitHubReleaseClient(HttpClient client) => Client = client;
     private static readonly Regex RepositoryPart = new("^[A-Za-z0-9._-]+$", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("BloodveilLauncher", "0.4.0"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("BloodveilLauncher",
+            typeof(GitHubReleaseClient).Assembly.GetName().Version!.ToString(3)));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         return client;
@@ -50,7 +54,7 @@ public sealed class GitHubReleaseClient
 
         var expectedHash = GetExpectedSha256(asset.Digest);
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        var partialPath = destinationPath + ".part";
+        var partialPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
             using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -72,9 +76,11 @@ public sealed class GitHubReleaseClient
                 await output.FlushAsync(cancellationToken);
             }
 
-            await using var hashStream = File.OpenRead(partialPath);
-            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(hashStream, cancellationToken));
-            if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expectedHash), Convert.FromHexString(actualHash)))
+            byte[] actualHash;
+            // Windows denies rename and cleanup while the verification stream is open.
+            await using (var hashStream = File.OpenRead(partialPath))
+                actualHash = await SHA256.HashDataAsync(hashStream, cancellationToken);
+            if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expectedHash), actualHash))
                 throw new InvalidDataException("Der SHA-256-Prüfwert des Downloads stimmt nicht mit GitHub überein.");
 
             File.Move(partialPath, destinationPath, overwrite: true);

@@ -48,6 +48,8 @@ func _build_catalog() -> void:
 		_a("coop_combo_25", "Blutsbrüder", "Löse 25 Koop-Elementar-Kombos aus.", "Koop", 500),
 		# Modes, Biomes & Secrets
 		_a("win_forest", "Wurzelbrecher", "Besiege Eikthyrn im Smaragdwald.", "Welt", 250),
+		_a("win_ford", "Unter Kirschblüten", "Gewinne in der Blütenfurt.", "Welt", 250),
+		_a("win_vale", "Goldene Ernte", "Gewinne im Lavendeltal.", "Welt", 250),
 		_a("win_graveyard", "Friedhofsruhe", "Gewinne einen Run im Verfluchten Friedhof.", "Welt", 300),
 		_a("win_cathedral", "Säuberung", "Gewinne einen Run in der Blut-Kathedrale.", "Welt", 350),
 		_a("win_crypt", "Asche zu Asche", "Gewinne einen Run in der Verbrannten Krypta.", "Welt", 400),

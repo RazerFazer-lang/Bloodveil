@@ -34,7 +34,7 @@ func _build_ui() -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.position = Vector2(-460, -260)
 	_panel.custom_minimum_size = Vector2(920, 520)
-	_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON, Color(0.055, 0.025, 0.075, 0.97), 3, 22))
+	GothicTheme.illuminate(_panel, GothicTheme.COL_GOLD, 22)
 	dim.add_child(_panel)
 
 	var vbox := VBoxContainer.new()
@@ -43,7 +43,8 @@ func _build_ui() -> void:
 
 	_title_lbl = Label.new()
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_lbl.add_theme_font_size_override("font_size", 26)
+	_title_lbl.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	_title_lbl.add_theme_font_size_override("font_size", 29)
 	_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
 	vbox.add_child(_title_lbl)
 
@@ -89,6 +90,8 @@ func _open_selection(lvl: int) -> void:
 	_coop_timer = 15.0
 	_timer_lbl.visible = NetworkManager.is_multiplayer_active
 	_title_lbl.text = Localization.tr_key("level_up") % lvl
+	_panel.modulate = Color(1.65, 1.35, 1.04, 0.16)
+	create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(_panel, "modulate", Color.WHITE, 0.34)
 	_populate_cards()
 
 func _populate_cards() -> void:
@@ -105,7 +108,11 @@ func _populate_cards() -> void:
 		get_tree().paused = false
 		return
 	for choice in _current_choices:
-		_cards_box.add_child(_make_card(choice))
+		var card := _make_card(choice)
+		_cards_box.add_child(card)
+		card.modulate.a = 0
+		var reveal := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		reveal.tween_property(card, "modulate:a", 1.0, .22).set_delay(.055 * _current_choices.find(choice))
 
 func _make_card(choice: Dictionary) -> Control:
 	var rarity_col: Color = WeaponData.RARITY_COLORS[choice.rarity]
@@ -113,13 +120,7 @@ func _make_card(choice: Dictionary) -> Control:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(254, 330)
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.11, 0.07, 0.14, 0.98)
-	st.border_color = rarity_col
-	st.set_border_width_all(3)
-	st.set_corner_radius_all(8)
-	st.set_content_margin_all(14)
-	card.add_theme_stylebox_override("panel", st)
+	GothicTheme.illuminate(card, rarity_col, 14)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -133,7 +134,8 @@ func _make_card(choice: Dictionary) -> Control:
 	v.add_child(r_lbl)
 
 	var icon_center := CenterContainer.new()
-	icon_center.custom_minimum_size = Vector2(0, 82)
+	icon_center.custom_minimum_size = Vector2(0, 100)
+	icon_center.draw.connect(_medallion.bind(icon_center, rarity_col))
 	v.add_child(icon_center)
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(76, 76)
@@ -170,6 +172,17 @@ func _make_card(choice: Dictionary) -> Control:
 		v.add_child(ban_btn)
 
 	return card
+
+func _medallion(holder: CenterContainer, col: Color) -> void:
+	var mid := holder.size*.5
+	for i in range(10):
+		holder.draw_circle(mid, 48-i*3, Color(col,.035))
+	holder.draw_arc(mid,42,0,TAU,64,Color(col,.62),1,true)
+	for j in range(12):
+		var angle := j*PI/6
+		holder.draw_arc(mid,46,angle+.04,angle+.48,12,Color(col,.4),1,true)
+		var d := Vector2.from_angle(angle)
+		holder.draw_line(mid+d*42,mid+d*(54 if j%3==0 else 47),col,1,true)
 
 func _choose(choice: Dictionary) -> void:
 	_player.apply_upgrade(choice)

@@ -26,7 +26,7 @@ func _build_ui() -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.position = Vector2(-280, -200)
 	_panel.custom_minimum_size = Vector2(560, 400)
-	_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_GOLD, Color(0.065, 0.025, 0.085, 0.98), 3, 24))
+	GothicTheme.illuminate(_panel, GothicTheme.COL_GOLD, 24)
 	dim.add_child(_panel)
 
 	var v := VBoxContainer.new()

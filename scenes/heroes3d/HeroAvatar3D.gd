@@ -1,24 +1,25 @@
 class_name HeroAvatar3D
 extends Node3D
-## A playable hero in 3D: the rigged model from blender/generate_heroes_3d.py with
+## A playable hero in 3D: the rigged model in assets/models/heroes with
 ## animation control, facing, skin tint and visible equipment.
 ## Used by the hub and the arena; gameplay code only calls the small API below.
 
 const CLIP_BLEND := 0.12
+const WALK_CYCLE_SPEED := 2.0
+const RUN_CYCLE_SPEED := 5.4
 const LOOPING := ["idle", "walk", "run"]
 const ATTACK_CLIP := {
-	"blood_knight": "attack_melee",
-	"shadow_assassin": "attack_melee",
-	"woodland_archer": "attack_bow",
-	"crimson_cleric": "cast",
+	"knight_sword": "attack_melee", "crimson_scythe": "attack_melee",
+	"blood_daggers": "attack_melee", "moonbow": "attack_bow",
 }
-## Bone that carries the gem for each equipment slot.
+## Legacy fallback for models without socket_<slot> bones.
 const SLOT_BONES := {
 	"head": "head", "chest": "chest", "boots": "shin.L", "charm": "hips", "ring": "hand.R", "relic": "spine",
 }
 ## Materials that skins recolour (the hero's cloth accents).
 const SKIN_MATERIALS := ["Hero crimson cloth", "Hero forest cloth", "Hero moss cloth", "Hero night violet", "Hero black cloth", "Hero cream wool"]
 
+var primary_weapon := ""
 var hero_id := ""
 var model: Node3D
 var anim: AnimationPlayer
@@ -27,20 +28,27 @@ var facing := 0.0
 
 var _action_timer := 0.0
 var _downed := false
+var _running := false
 var _gem_nodes: Array[Node3D] = []
 var _relic_orb: Node3D
+var _relic_joint := -1
 var _time := 0.0
 
 func setup(p_hero_id: String, skin_id: String = "default", equipment: Dictionary = {}) -> void:
 	hero_id = p_hero_id
+	_action_timer = 0.0
+	_downed = false
+	_running = false
 	if model:
 		model.queue_free()
 	model = HubModels.hero(hero_id)
 	add_child(model)
+	snap_facing(facing)
 	anim = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	skeleton = model.find_child("*", true, false) as Skeleton3D
+	skeleton = null
 	for node in model.find_children("*", "Skeleton3D", true, false):
 		skeleton = node
+		break
 	if anim:
 		for clip in LOOPING:
 			if anim.has_animation(clip):
@@ -52,13 +60,14 @@ func setup(p_hero_id: String, skin_id: String = "default", equipment: Dictionary
 func _play(clip: String, speed: float = 1.0) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
+	# AnimationPlayer multiplies speed_scale by play()'s custom_speed.
+	# Keep the latter at 1 for loops so switching clips never compounds speed.
+	anim.speed_scale = speed
 	if anim.current_animation != clip:
-		anim.play(clip, CLIP_BLEND, speed)
-	else:
-		anim.speed_scale = speed
+		anim.play(clip, CLIP_BLEND)
 
 ## Call every frame with the ground velocity (m/s); turn = face the movement direction.
-func update_motion(velocity: Vector3, delta: float, run_speed: float = 6.5, turn: bool = true) -> void:
+func update_motion(velocity: Vector3, delta: float, turn: bool = true) -> void:
 	_time += delta
 	if _action_timer > 0.0:
 		_action_timer -= delta
@@ -68,15 +77,18 @@ func update_motion(velocity: Vector3, delta: float, run_speed: float = 6.5, turn
 	if _downed or _action_timer > 0.0:
 		_update_relic(delta)
 		return
-	if speed > run_speed * 0.75:
-		_play("run", clampf(speed / run_speed, 0.8, 1.4))
+	_running = speed > (3.1 if _running else 3.3)
+	if _running:
+		_play("run", clampf(speed / RUN_CYCLE_SPEED, 0.64, 1.65))
 	elif speed > 0.2:
-		_play("walk", clampf(speed / 3.2, 0.7, 1.6))
+		_play("walk", clampf(speed / WALK_CYCLE_SPEED, 0.6, 1.6))
 	else:
 		_play("idle")
 	_update_relic(delta)
 
 func face_towards(yaw: float, delta: float = 1.0) -> void:
+	if _action_timer > 0.0 or _downed:
+		return
 	facing = lerp_angle(facing, yaw, minf(1.0, delta * 14.0))
 	if model:
 		model.rotation.y = facing
@@ -88,13 +100,16 @@ func snap_facing(yaw: float) -> void:
 
 ## Plays the hero's attack clip; optional aim yaw turns the hero first.
 func play_attack(aim_yaw: float = NAN) -> void:
+	if _downed:
+		return
 	if not is_nan(aim_yaw):
 		snap_facing(aim_yaw)
-	var clip: String = ATTACK_CLIP.get(hero_id, "attack_melee")
+	var clip: String = ATTACK_CLIP.get(primary_weapon, "cast")
 	_one_shot(clip, 1.5)
 
 func play_dash() -> void:
-	_one_shot("dash", 1.6)
+	if not _downed:
+		_one_shot("dash", 1.6)
 
 func play_hit() -> void:
 	if _action_timer <= 0.0:
@@ -114,6 +129,9 @@ func set_downed(downed: bool) -> void:
 func _one_shot(clip: String, speed: float) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
+	anim.speed_scale = 1.0
+	if anim.current_animation == clip:
+		anim.seek(0.0)
 	anim.play(clip, 0.05, speed)
 	_action_timer = anim.get_animation(clip).length / speed
 
@@ -139,17 +157,41 @@ func _apply_skin(skin_id: String) -> void:
 	if tinted_count == 0:
 		push_warning("HeroAvatar3D: skin %s found no cloth material on %s" % [skin_id, hero_id])
 
-## Equipment becomes visible: a gem in the rarity colour on the matching body part,
-## and the relic as a small orb circling the hero.
+## All variants share the animated skeleton. Keep the underlying clothes and shoes.
 func set_equipment(equipment: Dictionary) -> void:
+	primary_weapon = WeaponData.primary(hero_id, equipment)
+	var equipped := {}
+	for slot in EquipmentData.SLOT_NAMES:
+		equipped[str(equipment.get(slot, {}).get("id", ""))] = slot
+	var replaced := {}
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var key := str(node.name)
+		if key.begins_with("kit_"):
+			node.visible = key.trim_prefix("kit_").get_slice("__", 0) == primary_weapon
+		elif key.begins_with("13 ") or key.begins_with("14 "):
+			node.visible = primary_weapon == CharacterData.get_char(hero_id).start_weapon
+		elif key.begins_with("gear_"):
+			var id := key.trim_prefix("gear_")
+			node.visible = equipped.has(id)
+			if node.visible:
+				replaced[equipped[id]] = true
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var key := str(node.name)
+		if key == "02 Cuirass" or key.begins_with("09 Mantle"):
+			node.visible = not replaced.has("chest")
+		elif key == "05 Greaves":
+			node.visible = not replaced.has("boots")
 	for node in _gem_nodes:
 		if is_instance_valid(node):
 			node.queue_free()
 	_gem_nodes.clear()
 	_relic_orb = null
+	_relic_joint = skeleton.find_bone("relic") if skeleton and replaced.has("relic") else -1
 	if skeleton == null:
 		return
 	for slot in equipment.keys():
+		if slot == "weapon" or replaced.has(slot):
+			continue
 		var item: Dictionary = equipment[slot]
 		if item.is_empty():
 			continue
@@ -161,7 +203,9 @@ func set_equipment(equipment: Dictionary) -> void:
 			add_child(_relic_orb)
 			_gem_nodes.append(_relic_orb)
 			continue
-		var bone := str(SLOT_BONES.get(str(slot), "chest"))
+		var socket := "socket_" + str(slot)
+		var has_socket := skeleton.find_bone(socket) >= 0
+		var bone := socket if has_socket else str(SLOT_BONES.get(str(slot), "chest"))
 		if skeleton.find_bone(bone) < 0:
 			push_warning("HeroAvatar3D: bone %s missing on %s" % [bone, hero_id])
 			continue
@@ -169,7 +213,8 @@ func set_equipment(equipment: Dictionary) -> void:
 		attach.bone_name = bone
 		skeleton.add_child(attach)
 		var gem := _gem(col, 0.016 + rarity * 0.003, 0.35 + rarity * 0.25)
-		gem.position = _gem_offset(str(slot))
+		if not has_socket:
+			gem.position = _gem_offset(str(slot))
 		attach.add_child(gem)
 		_gem_nodes.append(attach)
 
@@ -203,5 +248,9 @@ func _gem(col: Color, radius: float, glow: float) -> MeshInstance3D:
 	return mi
 
 func _update_relic(_delta: float) -> void:
+	if _relic_joint >= 0:
+		var rest := skeleton.get_bone_rest(_relic_joint).origin
+		skeleton.set_bone_pose_position(_relic_joint, rest + Vector3(0.036 * sin(_time * 1.4), 0.06 * sin(_time * 2.5), 0.04 * cos(_time * 1.4)))
+		skeleton.set_bone_pose_rotation(_relic_joint, skeleton.get_bone_rest(_relic_joint).basis.get_rotation_quaternion() * Quaternion(Vector3.UP, _time * 0.86))
 	if _relic_orb and is_instance_valid(_relic_orb):
 		_relic_orb.position = Vector3(cos(_time * 1.6) * 0.55, 1.35 + sin(_time * 3.1) * 0.08, sin(_time * 1.6) * 0.55)

@@ -12,6 +12,9 @@ const MAX_DAMAGE_NUMS := 90
 var player: Player
 var remote_players: Dictionary = {} # peer_id -> Player
 var camera: Camera2D
+## The 3D arena view (scenes/game3d/ArenaView3D.gd); null in the classic 2D view.
+var view3d: ArenaView3D
+var use_3d := true
 var blood_layer: BloodLayer
 var hud: GothicHUD
 var level_up_ui: LevelUpUI
@@ -69,6 +72,7 @@ func _ready() -> void:
 	if mode_id == "endless":
 		endless_active = true
 
+	use_3d = bool(SaveManager.data.settings.get("arena_3d", true))
 	SaveManager.data.stats.total_runs = int(SaveManager.data.stats.total_runs) + 1
 	AudioSynth.set_music_biome(str(cfg.get("biome", "cursed_graveyard")))
 	AudioSynth.set_ambience_mode(str(cfg.get("biome", "cursed_graveyard")))
@@ -78,6 +82,10 @@ func _ready() -> void:
 	_setup_pools()
 	_spawn_players()
 	_spawn_map_interactables()
+	if use_3d:
+		view3d = ArenaView3D.new()
+		add_child(view3d)
+		view3d.setup(self)
 
 	hud = GothicHUD.new()
 	add_child(hud)
@@ -106,6 +114,14 @@ func _ready() -> void:
 	GameEvents.wave_announced.emit("WELLE 1 – " + str(biome_def.name).to_upper(), "Seed #%d | %s" % [seed_v, str(diff_def.name)])
 
 func _setup_environment_and_arena() -> void:
+	if use_3d:
+		# ArenaView3D builds sky, ground, lights and scenery; the 2D world only
+		# keeps what lies flat on the floor (blood, pickups, effects).
+		blood_layer = BloodLayer.new()
+		blood_layer.gore_scale = float(SaveManager.data.settings.get("gore_scale", 1.0))
+		add_child(blood_layer)
+		_add_biome_weather()
+		return
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
 	env.glow_enabled = bool(GraphicsSettings.quality("glow"))
@@ -164,6 +180,9 @@ func _add_biome_weather() -> void:
 	var weather_layer := CanvasLayer.new()
 	weather_layer.layer = 3
 	add_child(weather_layer)
+	if use_3d:
+		_add_lightning_flash(weather_layer)
+		return
 	var fog := ColorRect.new()
 	fog.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -175,6 +194,9 @@ func _add_biome_weather() -> void:
 	fog_material.set_shader_parameter("speed", float(biome_def.get("weather_speed", 0.03)))
 	fog.material = fog_material
 	weather_layer.add_child(fog)
+	_add_lightning_flash(weather_layer)
+
+func _add_lightning_flash(weather_layer: CanvasLayer) -> void:
 	var particle_settings: Dictionary = biome_def.get("particle_settings", {})
 	if bool(particle_settings.get("lightning", false)):
 		_weather_flash = ColorRect.new()
@@ -218,6 +240,8 @@ func _spawn_players() -> void:
 	camera.position_smoothing_speed = 8.0
 	player.add_child(camera)
 
+	if use_3d:
+		return   # ArenaView3D has its own 3D weather
 	var weather_settings: Dictionary = biome_def.get("particle_settings", {})
 	var is_rain: bool = bool(weather_settings.get("rain", false))
 	var weather_particles := CPUParticles2D.new()
@@ -266,6 +290,8 @@ func _spawn_map_interactables() -> void:
 	for i in range(10):
 		_add_interactable("urn", Vector2(randf_range(-r, r), randf_range(-r, r)))
 
+	if use_3d:
+		return   # ArenaView3D places 3D scenery
 	# Biome-specific Blender landmarks replace the same scenery in every world.
 	var scenery_options: Array = SpriteFactory.get_biome_landmarks(str(biome_def.id))
 	for i in range(24):
@@ -321,19 +347,44 @@ func get_all_players() -> Array[Player]:
 	return arr
 
 func send_player_state(pid: int, pos: Vector2, cur_hp: float, m_hp: float, downed: bool, flip_h: bool, anim_frame: int = 0) -> void:
-	if NetworkManager.is_multiplayer_active:
-		_rpc_sync_player.rpc(pid, pos, cur_hp, m_hp, downed, flip_h, anim_frame)
+	if not NetworkManager.is_multiplayer_active:
+		return
+	# Only send the extra animation cues to peers that advertise support.
+	for peer_id in remote_players:
+		if not NetworkManager.players.has(peer_id):
+			continue
+		if NetworkManager.players[peer_id].get("hero_motion", false):
+			_rpc_sync_player.rpc_id(peer_id, pid, pos, cur_hp, m_hp, downed, flip_h, anim_frame,
+				player.velocity, player.facing_dir, player.dash_timer, player.signature_sequence, player.signature_aim)
+		else:
+			_rpc_sync_player.rpc_id(peer_id, pid, pos, cur_hp, m_hp, downed, flip_h, anim_frame)
 
 @rpc("any_peer", "unreliable")
-func _rpc_sync_player(pid: int, pos: Vector2, cur_hp: float, m_hp: float, downed: bool, flip_h: bool, anim_frame: int = 0) -> void:
-	if remote_players.has(pid):
+func _rpc_sync_player(pid: int, pos: Vector2, cur_hp: float, m_hp: float, downed: bool,
+		flip_h: bool, anim_frame: int = 0, motion: Vector2 = Vector2.ZERO,
+		facing: Vector2 = Vector2.ZERO, dash_time: float = 0.0, action_id: int = 0,
+		action_aim: Vector2 = Vector2.ZERO) -> void:
+	if pid == multiplayer.get_remote_sender_id() and remote_players.has(pid):
 		var rp: Player = remote_players[pid]
+		var previous := rp.global_position
 		rp.global_position = rp.global_position.lerp(pos, 0.55)
 		rp.hp = cur_hp
 		rp.max_hp = m_hp
 		rp.is_downed = downed
 		rp.sprite.flip_h = flip_h
 		rp.sprite.frame = clampi(anim_frame, 0, 11)
+		if facing.is_zero_approx():
+			# Older clients only transmit position and their 2D sprite at 20 Hz.
+			rp.velocity = (rp.global_position - previous) * 20.0
+			if rp.velocity.length_squared() > 25.0:
+				rp.facing_dir = rp.velocity.normalized()
+		else:
+			rp.velocity = motion
+			rp.facing_dir = facing
+		rp.dash_timer = dash_time
+		if action_id > rp.signature_sequence:
+			rp.signature_sequence = action_id
+			rp.weapon_fired.emit(rp.primary_weapon, action_aim)
 
 func check_team_wipe() -> void:
 	for p in get_all_players():
@@ -431,6 +482,25 @@ func _update_waves(delta: float) -> void:
 		AudioSynth.play_announcer_stinger()
 		GameEvents.announcer_callout.emit(str(biome_def.boss_name), Color(1.0, 0.15, 0.25))
 
+## Screenshot/benchmark hook: fills the arena with count enemies once, spread
+## around the player (tools/screenshot/Screenshot.gd --hook=screenshot_bench:400).
+var _bench_done := false
+func screenshot_bench(count: float) -> void:
+	if _bench_done or player == null:
+		return
+	_bench_done = true
+	_spawn_timer = 9999.0
+	var types := ["ghoul", "bat", "mage", "charger", "exploder", "knight"]
+	for i in range(mini(int(count), enemy_pool.size())):
+		var pos := player.global_position + Vector2.from_angle(randf() * TAU) * randf_range(140.0, 900.0)
+		enemy_pool[i].spawn(self, pos, types[i % types.size()], 1000.0, i % 23 == 0)
+
+## Screenshot hook: keeps the player alive so benchmarks can run for long.
+func screenshot_godmode(_v: float) -> void:
+	if player:
+		player.hp = player.max_hp
+		player.invuln_timer = 0.5
+
 func _spawn_enemy(force_type: String, elite: bool, b_name: String = "") -> void:
 	var free_enemy: Enemy = null
 	for e in enemy_pool:
@@ -499,14 +569,20 @@ func spawn_projectile(kind: String, pos: Vector2, dir: Vector2, dmg: float, area
 	var p := projectile_pool[_proj_idx]
 	_proj_idx = (_proj_idx + 1) % MAX_PROJECTILES
 	p.setup_shot(self, kind, pos, dir, dmg, area, pierce, bleed, crit, elem, aid)
+	if view3d:
+		view3d.spells.track(p)
 
 func spawn_enemy_bolt(pos: Vector2, dir: Vector2, dmg: float) -> void:
 	var p := projectile_pool[_proj_idx]
 	_proj_idx = (_proj_idx + 1) % MAX_PROJECTILES
 	p.setup_enemy_bolt(self, pos, dir, dmg)
+	if view3d:
+		view3d.spells.track(p)
 
 func spawn_boss_aoe_warning(pos: Vector2, radius: float, damage: float) -> void:
 	# Telegraphed 3D Rotating Blood-Hexagram Rune Circle -> Explodes into 3D Blood Nova after 1.05s!
+	if view3d:
+		view3d.spells.spawn("Sigil",ArenaView3D.to3(pos,.055),radius/ArenaView3D.PX,1.05)
 	var warn := Sprite2D.new()
 	warn.texture = SpriteFactory.vfx_boss_aoe_rune
 	warn.hframes = 6
@@ -537,8 +613,10 @@ func trigger_zone_attack(pos: Vector2, radius: float, dmg: float, elem: String, 
 	if elem == "fire":
 		spawn_3d_vfx("hellfire_nova", pos, radius, Color(1.35, 1.05, 0.95), 0.42)
 	elif elem == "lightning":
-		spawn_3d_vfx("lightning_strike", pos + Vector2(0, -36), radius * 1.45, Color(1.45, 1.22, 0.42), 0.30)
+		spawn_3d_vfx("lightning_strike", pos if view3d else pos + Vector2(0, -36), radius * 1.45, Color(1.45, 1.22, 0.42), 0.30)
 	elif elem == "holy":
+		if view3d:
+			view3d.spells.spawn("Benediction",ArenaView3D.to3(pos,.09),radius/ArenaView3D.PX,.68)
 		var pulse := Sprite2D.new()
 		pulse.texture = SpriteFactory.tex_light_radial
 		pulse.global_position = pos
@@ -568,12 +646,18 @@ func trigger_healing_pulse(pos: Vector2, radius: float, heal_amount: float, dmg:
 func spawn_pickup(pos: Vector2, kind: String, val: int) -> void:
 	var pk := _acquire_pickup_slot()
 	pk.spawn(pos, kind, val)
+	if view3d:
+		view3d.effects.loot(pk)
 
 func spawn_equipment_pickup(pos: Vector2, item: Dictionary) -> void:
 	if item.is_empty():
 		return
 	var pk := _acquire_pickup_slot()
 	pk.spawn_equipment(pos, item)
+	AudioSynth.play_drop(int(item.get("rarity", 0)))
+	if view3d:
+		view3d.spells.spawn("Ascend",ArenaView3D.to3(pos,.06),.96,.84,EquipmentData.get_rarity_color(int(item.get("rarity",0))))
+		view3d.effects.loot(pk)
 
 func _acquire_pickup_slot() -> Pickup:
 	var count := pickup_pool.size()
@@ -620,6 +704,8 @@ func _on_team_xp_gained(amount: int) -> void:
 		GameEvents.player_leveled_up.emit(player.level)
 
 func _on_damage_dealt(pos: Vector2, amount: int, damage_type: String, is_crit: bool, is_overkill: bool, _aid: int) -> void:
+	if view3d and (is_crit or is_overkill):
+		view3d.spells.spawn("Impact",ArenaView3D.to3(pos,.7),1.12,.24)
 	var dn := dmg_num_pool[_dmg_idx]
 	_dmg_idx = (_dmg_idx + 1) % MAX_DAMAGE_NUMS
 	dn.spawn(pos, amount, damage_type, is_crit, is_overkill)
@@ -627,6 +713,8 @@ func _on_damage_dealt(pos: Vector2, amount: int, damage_type: String, is_crit: b
 func _on_enemy_killed(pos: Vector2, is_elite: bool, is_boss: bool, _overkill: float, xp_val: int, _aid: int) -> void:
 	total_kills += 1
 	SaveManager.add_profile_xp(8 + (12 if is_elite else 0) + (100 if is_boss else 0))
+	if view3d:
+		view3d.spells.spawn("Impact",ArenaView3D.to3(pos,.23),2.6 if is_elite or is_boss else .68,.35,Color("ffb342" if is_elite or is_boss else "eb4a6b"))
 	if is_elite:
 		SaveManager.add_blood_shards(1, "Elite-Gegner")
 	spawn_pickup(pos, "blood_crystal" if is_elite else "xp", xp_val)
@@ -696,6 +784,9 @@ func _on_elemental_reaction(pos: Vector2, rname: String, col: Color, radius: flo
 
 func spawn_3d_vfx(vfx_kind: String, pos: Vector2, radius: float, tint: Color = Color.WHITE, duration: float = 0.40) -> void:
 	var op: float = float(SaveManager.data.settings.get("effect_opacity", 1.0))
+	if view3d and view3d.spells.ZONES.has(vfx_kind):
+		view3d.spells.spawn(view3d.spells.ZONES[vfx_kind],ArenaView3D.to3(pos,.07),radius/ArenaView3D.PX,duration*1.35)
+		return
 	_spawn_vfx_sparks(vfx_kind, pos, radius, tint, op)
 	var sp := Sprite2D.new()
 	var nframes: int = 8
@@ -775,6 +866,8 @@ func _spawn_vfx_sparks(vfx_kind: String, pos: Vector2, radius: float, tint: Colo
 func _on_screen_shake(strength: float, duration: float) -> void:
 	var mult: float = float(SaveManager.data.settings.get("screen_shake", 1.0))
 	_shake_strength = maxf(_shake_strength, strength * mult)
+	if view3d:
+		view3d.shake(strength * mult)
 	_shake_timer = maxf(_shake_timer, duration)
 
 func _update_camera_shake(delta: float) -> void:

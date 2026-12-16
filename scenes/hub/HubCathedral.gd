@@ -59,6 +59,7 @@ var _codex_evolution_list: VBoxContainer
 var _codex_evolution_detail: VBoxContainer
 
 const WALK_SPEED := 5.2
+const HeroSelection := preload("res://scenes/heroes3d/HeroSelection.gd")
 const DASH_SPEED := 13.0
 const CAM_MIN_DIST := 7.0
 const CAM_MAX_DIST := 34.0
@@ -71,7 +72,10 @@ const EMOTES := {
 	4: "🩸 Trainingspuppe!",
 }
 
+var _spells := preload("res://scenes/game3d/SpellStage.gd").new()
+
 func _ready() -> void:
+	add_child(_spells)
 	get_tree().paused = false
 	AudioSynth.set_music_mode("hub")
 	AudioSynth.set_ambience_mode("hub")
@@ -214,7 +218,7 @@ func _make_remote_avatar(p_name: String, cid: String, sid: String, equipment: Di
 func _animate_hero(delta: float) -> void:
 	if _local_model:
 		_local_model.snap_facing(_facing)
-		_local_model.update_motion(_local_body.velocity, delta, DASH_SPEED * 0.9, false)
+		_local_model.update_motion(_local_body.velocity, delta, false)
 	# remote heroes animate from how far they moved since the last frame
 	for av in _remote_avatars.values():
 		var model := (av as Node3D).get_node_or_null("Model") as HeroAvatar3D
@@ -227,7 +231,7 @@ func _animate_hero(delta: float) -> void:
 		var vel: Vector3 = av.get_meta("smooth_vel", Vector3.ZERO)
 		vel = vel.lerp((av.position - prev) / maxf(delta, 0.001), minf(1.0, delta * 6.0))
 		av.set_meta("smooth_vel", vel)
-		model.update_motion(vel, delta, DASH_SPEED * 0.9, false)
+		model.update_motion(vel, delta, false)
 
 # --------------------------------------------------------------- camera ----
 
@@ -303,6 +307,7 @@ func _process(delta: float) -> void:
 		_dash_dir = move.normalized() if move.length_squared() > 0.01 else Vector3(sin(_facing), 0, cos(_facing))
 		AudioSynth.play_dash()
 		_local_model.play_dash()
+		_spells.cast("dash",_local_body.position,_dash_dir)
 
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dummy_attack_cd <= 0.0:
 		_dummy_attack_cd = 0.28
@@ -351,7 +356,7 @@ func _build_hub_ui() -> void:
 	var top_panel := PanelContainer.new()
 	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_panel.theme = GothicTheme.theme
-	top_panel.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_IRON, Color(0.04, 0.02, 0.06, 0.88), 1, 10))
+	GothicTheme.illuminate(top_panel, GothicTheme.COL_GOLD, 11)
 	ui.add_child(top_panel)
 
 	var top_bar := HBoxContainer.new()
@@ -360,8 +365,9 @@ func _build_hub_ui() -> void:
 
 	var title := Label.new()
 	title.text = Localization.tr_key("hub_title")
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", GothicTheme.COL_CRIMSON_GLOW)
+	title.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	top_bar.add_child(title)
 
 	_gold_lbl = GothicTheme.make_gothic_button("", false, 36)
@@ -407,8 +413,12 @@ func _build_hub_ui() -> void:
 	_active_modal.position = Vector2(-590, -320)
 	_active_modal.custom_minimum_size = Vector2(1180, 640)
 	_active_modal.visible = false
-	_active_modal.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON, Color(0.055, 0.025, 0.075, 0.97), 2, 22))
+	GothicTheme.illuminate(_active_modal, GothicTheme.COL_GOLD, 22)
 	ui.add_child(_active_modal)
+	_active_modal.visibility_changed.connect(func():
+		top_panel.visible = not _active_modal.visible
+		_prompt_lbl.visible = not _active_modal.visible
+	)
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
@@ -418,6 +428,7 @@ func _build_hub_ui() -> void:
 	outer.add_child(head)
 	_modal_title = Label.new()
 	_modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_modal_title.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
 	_modal_title.add_theme_font_size_override("font_size", 22)
 	_modal_title.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
 	head.add_child(_modal_title)
@@ -462,24 +473,9 @@ func _test_attack_dummy() -> void:
 	if aim.length_squared() > 0.01:
 		_facing = atan2(aim.x, aim.z)
 	_local_model.play_attack(_facing)
-	AudioSynth.play_weapon(str(CharacterData.get_char(str(SaveManager.data.selected_character)).get("start_weapon", "knight_sword")))
+	AudioSynth.play_weapon(_local_model.primary_weapon)
 	var dir := Vector3(sin(_facing), 0, cos(_facing))
-	var slash := Sprite3D.new()
-	slash.texture = SpriteFactory.vfx_scythe_slash
-	slash.hframes = 6
-	slash.pixel_size = 0.012
-	slash.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	slash.shaded = false
-	slash.modulate = Color(1.4, 0.9, 0.95, 0.98)
-	slash.position = _local_body.position + dir * 1.1 + Vector3(0, 1.1, 0)
-	_world.add_child(slash)
-	var tw := create_tween()
-	tw.tween_method(func(v: float):
-		if is_instance_valid(slash):
-			slash.frame = clampi(int(v * 6.0), 0, 5)
-			if v > 0.7: slash.modulate.a = (1.0 - v) / 0.3
-	, 0.0, 0.999, 0.24)
-	tw.tween_callback(slash.queue_free)
+	_spells.cast(_local_model.primary_weapon,_local_body.position,dir)
 
 	if _local_body.position.distance_to(_dummy_pos) < 2.6:
 		var cdef := CharacterData.get_char(str(SaveManager.data.selected_character))
@@ -556,12 +552,26 @@ func _on_lobby_updated() -> void:
 	for pid in NetworkManager.players.keys():
 		if int(pid) == local_id:
 			continue
+		var info: Dictionary = NetworkManager.players[pid]
+		var cid := str(info.get("character", CharacterData.DEFAULT_HERO))
+		if not CharacterData.is_playable(cid):
+			cid = CharacterData.DEFAULT_HERO
+		var sid := str(info.get("skin", "default"))
+		var equipment := info.get("equipment", {}) as Dictionary
+		var loadout := [cid, sid, equipment]
 		if not _remote_avatars.has(pid):
-			var info: Dictionary = NetworkManager.players[pid]
-			var av := _make_remote_avatar(str(info.get("name", "Jäger")), str(info.get("character", CharacterData.DEFAULT_HERO)), str(info.get("skin", "default")), info.get("equipment", {}) as Dictionary)
+			var av := _make_remote_avatar(str(info.get("name", "Jäger")), cid, sid, equipment)
 			av.position = _world.spawn_point + Vector3(randf_range(-1.2, 1.2), 0, 0.6)
 			_world.add_child(av)
 			_remote_avatars[pid] = av
+		else:
+			var remote: Node3D = _remote_avatars[pid]
+			if remote.get_meta("loadout", []) == loadout:
+				continue
+			# Retain the position and interpolation state when a peer changes class.
+			var avatar := remote.get_node("Model") as HeroAvatar3D
+			avatar.setup(cid, sid, equipment)
+		_remote_avatars[pid].set_meta("loadout", loadout.duplicate(true))
 
 ## Screenshot tool hooks.
 func screenshot_time(t: float) -> void:
@@ -569,6 +579,11 @@ func screenshot_time(t: float) -> void:
 
 func screenshot_yaw(deg: float) -> void:
 	_cam_yaw = deg_to_rad(deg)
+
+func screenshot_heroes(index: float) -> void:
+	if not _active_modal.visible:
+		_active_modal.visible = true
+		_fill_crypt_ui(CharacterData.PLAYABLE[clampi(int(index), 0, CharacterData.PLAYABLE.size() - 1)])
 
 ## Frame the whole village from above.
 func screenshot_overview(zoom: float) -> void:
@@ -644,7 +659,12 @@ func _fill_portal_ui() -> void:
 	var worlds := HBoxContainer.new()
 	worlds.size_flags_horizontal = Control.SIZE_FILL
 	worlds.add_theme_constant_override("separation", 8)
-	_modal_content.add_child(worlds)
+	var strip := ScrollContainer.new()
+	strip.custom_minimum_size.y = 178
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	strip.follow_focus = true
+	_modal_content.add_child(strip)
+	strip.add_child(worlds)
 	for biome_id in BiomeData.BIOMES.keys():
 		var bid := str(biome_id)
 		var definition: Dictionary = BiomeData.BIOMES[bid]
@@ -652,6 +672,8 @@ func _fill_portal_ui() -> void:
 		var card := _make_biome_card(bid, definition, unlocked, bid == _portal_selected_biome)
 		card_buttons[bid] = card
 		worlds.add_child(card)
+		if bid == _portal_selected_biome:
+			strip.ensure_control_visible.call_deferred(card)
 		card.pressed.connect(func():
 			if not unlocked:
 				return
@@ -884,9 +906,19 @@ func _fill_forge_ui() -> void:
 	weapons_page.add_theme_constant_override("separation", 14)
 	tabs.add_child(weapons_page)
 	var weapon_list := VBoxContainer.new()
-	weapon_list.custom_minimum_size.x = 340
+	weapon_list.custom_minimum_size.x = 285
 	weapon_list.add_theme_constant_override("separation", 5)
-	weapons_page.add_child(weapon_list)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = 310
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	weapons_page.add_child(scroll)
+	scroll.add_child(weapon_list)
+	var preview := preload("res://scenes/heroes3d/HeroPreview.gd").new()
+	preview.custom_minimum_size.x = 340
+	preview.full_height = 2.69
+	weapons_page.add_child(preview)
+	preview.display(str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
+	preview.show_weapon(_forge_selected_weapon)
 	var list_heading := Label.new()
 	list_heading.text = "WAFFENKAMMER   /   INVENTAR & ENTDECKUNGEN"
 	list_heading.add_theme_font_size_override("font_size", 10)
@@ -920,13 +952,18 @@ func _fill_forge_ui() -> void:
 	detail_box.add_child(selected_weapon_status)
 	var selected_weapon_buy := GothicTheme.make_gothic_button("", true, 44)
 	detail_box.add_child(selected_weapon_buy)
+	var selection := ButtonGroup.new()
 	var weapons: Dictionary = WeaponData.get_all_weapons()
 	for weapon_id in weapons.keys():
 		var wid := str(weapon_id)
 		var weapon: Dictionary = weapons[wid]
 		var owned := SaveManager.is_weapon_unlocked(wid)
 		var unlock: Dictionary = WeaponData.FORGE.get(wid, {})
-		var row_btn := GothicTheme.make_gothic_button(("✓  " if owned else "◈  ") + str(weapon.name), owned and wid == _forge_selected_weapon, 40)
+		var row_btn := GothicTheme.make_gothic_button(("✓  " if owned else "◈  ") + str(weapon.name), false, 40)
+		row_btn.toggle_mode = true
+		row_btn.button_group = selection
+		row_btn.button_pressed = wid == _forge_selected_weapon
+		row_btn.add_theme_color_override("font_pressed_color", GothicTheme.COL_GOLD)
 		row_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row_btn.tooltip_text = str(weapon.get("desc", ""))
 		if not owned:
@@ -934,12 +971,18 @@ func _fill_forge_ui() -> void:
 		weapon_list.add_child(row_btn)
 		row_btn.pressed.connect(func():
 			_forge_selected_weapon = wid
+			preview.show_weapon(wid)
 			_update_forge_weapon_detail(wid, weapon, selected_weapon_title, selected_weapon_stats, selected_weapon_desc, selected_weapon_status, selected_weapon_buy)
 		)
 		row_btn.set_meta("forge_unlocked", owned)
 		row_btn.set_meta("forge_id", wid)
 	selected_weapon_buy.pressed.connect(func():
-		if SaveManager.unlock_weapon(_forge_selected_weapon):
+		if SaveManager.is_weapon_unlocked(_forge_selected_weapon):
+			if SaveManager.equip_primary(str(SaveManager.data.selected_character), _forge_selected_weapon):
+				NetworkManager.update_local_profile()
+				_refresh_local_avatar()
+				_open_station("forge")
+		elif SaveManager.unlock_weapon(_forge_selected_weapon):
 			AudioSynth.play_level_up()
 			_open_station("forge")
 	)
@@ -989,10 +1032,12 @@ func _update_forge_weapon_detail(weapon_id: String, weapon: Dictionary, title: L
 	desc.text = str(weapon.get("desc", "")) + "\n\n" + str(weapon.get("evo_hint", ""))
 	var owned := SaveManager.is_weapon_unlocked(weapon_id)
 	if owned:
-		status.text = "IN DEINER WAFFENKAMMER · erscheint ab dem nächsten Run in der Auswahl."
+		var cid := str(SaveManager.data.selected_character)
+		var active := weapon_id == WeaponData.primary(cid, SaveManager.get_equipped_items(cid))
+		status.text = "Startwaffe von " + str(CharacterData.get_char(cid).name) if active else "Freigeschaltet · als Startwaffe verfügbar"
 		status.add_theme_color_override("font_color", Color(0.44, 0.86, 0.61))
-		buy.text = "BEREITS FREIGESCHALTET"
-		buy.disabled = true
+		buy.text = "AUSGERÜSTET" if active else "ALS STARTWAFFE AUSRÜSTEN"
+		buy.disabled = active
 		return
 	var forge: Dictionary = WeaponData.FORGE.get(weapon_id, {})
 	var required_level := int(forge.get("level", 1))
@@ -1128,172 +1173,19 @@ func _refresh_wallet_ledger(rows: VBoxContainer, filter_id: int) -> void:
 		empty.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
 		rows.add_child(empty)
 
-func _fill_crypt_ui() -> void:
-	_modal_title.text = "HELDENKRYPTA  /  JÄGER WÄHLEN"
-	var selected_id := str(SaveManager.data.selected_character)
-	var selected_hero: Dictionary = CharacterData.get_char(selected_id)
-	var selected_color: Color = selected_hero.get("color", GothicTheme.COL_GOLD)
-	var preview := PanelContainer.new()
-	preview.custom_minimum_size = Vector2(0, 142)
-	preview.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(selected_color, Color(0.035, 0.028, 0.048, 0.98), 1, 12))
-	_modal_content.add_child(preview)
-	var preview_row := HBoxContainer.new()
-	preview_row.add_theme_constant_override("separation", 14)
-	preview.add_child(preview_row)
-	var emblem := PanelContainer.new()
-	emblem.custom_minimum_size = Vector2(96, 96)
-	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	emblem.add_theme_stylebox_override("panel", GothicTheme.make_panel_style(selected_color, Color(selected_color.r * 0.18, selected_color.g * 0.18, selected_color.b * 0.18, 0.5), 1, 5))
-	preview_row.add_child(emblem)
-	var emblem_icon := TextureRect.new()
-	emblem_icon.texture = SpriteFactory.get_ability_icon(str(selected_hero.get("start_weapon", "crimson_scythe")))
-	emblem_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	emblem_icon.custom_minimum_size = Vector2(74, 74)
-	emblem_icon.modulate = selected_color.lightened(0.12)
-	emblem_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	emblem.add_child(emblem_icon)
-	var preview_text := VBoxContainer.new()
-	preview_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	preview_text.add_theme_constant_override("separation", 3)
-	preview_row.add_child(preview_text)
-	var hero_name := Label.new()
-	hero_name.text = str(selected_hero.get("name", selected_id)).to_upper()
-	hero_name.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
-	hero_name.add_theme_font_size_override("font_size", 20)
-	hero_name.add_theme_color_override("font_color", GothicTheme.COL_TEXT)
-	preview_text.add_child(hero_name)
-	var hero_role := Label.new()
-	hero_role.text = "%s  ·  PROFILSTUFE %d" % [str(selected_hero.get("role", "Jäger")).to_upper(), SaveManager.get_profile_level()]
-	hero_role.add_theme_font_size_override("font_size", 11)
-	hero_role.add_theme_color_override("font_color", selected_color)
-	preview_text.add_child(hero_role)
-	var hero_lore := Label.new()
-	hero_lore.text = str(selected_hero.get("lore", ""))
-	hero_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hero_lore.add_theme_font_size_override("font_size", 12)
-	hero_lore.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
-	preview_text.add_child(hero_lore)
-	var hero_stats := Label.new()
-	hero_stats.text = "HP %d   ·   TEMPO %d   ·   RÜSTUNG %d" % [int(selected_hero.get("hp", 100.0)), int(selected_hero.get("speed", 150.0)), int(selected_hero.get("armor", 0))]
-	hero_stats.add_theme_font_size_override("font_size", 11)
-	hero_stats.add_theme_color_override("font_color", Color(0.72, 0.69, 0.76))
-	preview_row.add_child(hero_stats)
-	var inventory_button := GothicTheme.make_gothic_button("Rucksack & Ausrüstung öffnen", false, 40)
-	inventory_button.pressed.connect(func(): _open_station("inventory"))
-	_modal_content.add_child(inventory_button)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	_modal_content.add_child(grid)
-	for cid in CharacterData.PLAYABLE:
-		var char_key := str(cid)
-		var definition: Dictionary = CharacterData.CHARACTERS[char_key]
-		var unlocked: bool = SaveManager.data.unlocked_characters.has(char_key)
-		var selected: bool = selected_id == char_key
-		var card := Button.new()
-		card.custom_minimum_size = Vector2(264, 176)
-		card.size_flags_horizontal = Control.SIZE_FILL
-		card.disabled = not unlocked or selected
-		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked and not selected else Control.CURSOR_ARROW
-		var border := GothicTheme.COL_GOLD if selected else GothicTheme.COL_IRON
-		card.add_theme_stylebox_override("normal", GothicTheme.make_panel_style(border, Color(0.035, 0.03, 0.05, 0.96), 2 if selected else 1, 6))
-		card.add_theme_stylebox_override("hover", GothicTheme.make_panel_style(GothicTheme.COL_CRIMSON_GLOW, Color(0.08, 0.035, 0.06, 0.98), 2, 6))
-		card.add_theme_stylebox_override("disabled", GothicTheme.make_panel_style(border, Color(0.035, 0.03, 0.05, 0.96), 2 if selected else 1, 6))
-		var card_color: Color = definition.get("color", GothicTheme.COL_TEXT_MUTED)
-		var emblem_bg := Panel.new()
-		emblem_bg.position = Vector2(12, 12)
-		emblem_bg.size = Vector2(76, 98)
-		var emblem_style := StyleBoxFlat.new()
-		emblem_style.bg_color = Color(card_color.r * 0.16, card_color.g * 0.16, card_color.b * 0.16, 0.75) if unlocked else Color(0.035, 0.03, 0.04, 0.8)
-		emblem_style.border_color = card_color.darkened(0.35) if unlocked else GothicTheme.COL_IRON
-		emblem_style.set_border_width_all(1)
-		emblem_style.set_corner_radius_all(7)
-		emblem_bg.add_theme_stylebox_override("panel", emblem_style)
-		card.add_child(emblem_bg)
-		var image := TextureRect.new()
-		image.position = Vector2(18, 23)
-		image.size = Vector2(64, 64)
-		image.texture = SpriteFactory.get_ability_icon(str(definition.get("start_weapon", "crimson_scythe")))
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.modulate = card_color.lightened(0.12) if unlocked else Color(0.25, 0.24, 0.28, 0.75)
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(image)
-		var name_label := Label.new()
-		name_label.position = Vector2(100, 14)
-		name_label.size = Vector2(148, 30)
-		name_label.text = str(definition.name)
-		name_label.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
-		name_label.add_theme_font_size_override("font_size", 16)
-		name_label.add_theme_color_override("font_color", GothicTheme.COL_TEXT if unlocked else GothicTheme.COL_TEXT_MUTED)
-		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(name_label)
-		var role := Label.new()
-		role.position = Vector2(100, 48)
-		role.size = Vector2(148, 46)
-		role.text = str(definition.role)
-		role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		role.add_theme_font_size_override("font_size", 11)
-		role.add_theme_color_override("font_color", Color(definition.get("color", GothicTheme.COL_TEXT_MUTED)) if unlocked else GothicTheme.COL_TEXT_MUTED)
-		role.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(role)
-		var passive := Label.new()
-		passive.position = Vector2(12, 112)
-		passive.size = Vector2(238, 42)
-		passive.text = str(definition.passive)
-		passive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		passive.add_theme_font_size_override("font_size", 11)
-		passive.add_theme_color_override("font_color", GothicTheme.COL_TEXT_MUTED)
-		passive.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(passive)
-		var state := Label.new()
-		state.position = Vector2(12, 152)
-		state.size = Vector2(238, 18)
-		var unlock_level := CharacterData.get_unlock_level(char_key)
-		state.text = "✓  AKTIV" if selected else ("WÄHLEN" if unlocked else "FREI AB PROFILSTUFE %02d" % unlock_level)
-		state.add_theme_font_size_override("font_size", 10)
-		state.add_theme_color_override("font_color", GothicTheme.COL_GOLD if selected else Color(0.46, 0.82, 0.62) if unlocked else GothicTheme.COL_TEXT_MUTED)
-		state.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(state)
-		card.pressed.connect(func():
-			SaveManager.data.selected_character = char_key
-			SaveManager.save_current()
-			NetworkManager.update_local_profile()
-			_refresh_local_avatar()
-			_open_station("crypt")
-		)
-		grid.add_child(card)
-
-	var skin_h := Label.new()
-	skin_h.text = "JÄGERSKINS"
-	skin_h.add_theme_font_size_override("font_size", 11)
-	skin_h.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	_modal_content.add_child(skin_h)
-	var skin_scroll := ScrollContainer.new()
-	skin_scroll.custom_minimum_size.y = 42
-	skin_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	skin_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_modal_content.add_child(skin_scroll)
-	var s_row := HBoxContainer.new()
-	s_row.add_theme_constant_override("separation", 8)
-	skin_scroll.add_child(s_row)
-	for sid in CharacterData.SKINS.keys():
-		var skin_id := str(sid)
-		var unlocked_skin: bool = SaveManager.data.unlocked_skins.has(skin_id)
-		var skin_button := GothicTheme.make_gothic_button(str(CharacterData.SKINS[skin_id].name), str(SaveManager.data.selected_skin) == skin_id, 34)
-		skin_button.custom_minimum_size.x = 170
-		skin_button.disabled = not unlocked_skin
-		skin_button.pressed.connect(func():
-			SaveManager.data.selected_skin = skin_id
-			SaveManager.save_current()
-			NetworkManager.update_local_profile()
-			_refresh_local_avatar()
-			_open_station("crypt")
-		)
-		s_row.add_child(skin_button)
+func _fill_crypt_ui(initial_hero: String = "") -> void:
+	_modal_title.text = "HELDENKRYPTA"
+	var selection := HeroSelection.new()
+	_modal_content.add_child(selection)
+	selection.setup(initial_hero if initial_hero != "" else str(SaveManager.data.selected_character), str(SaveManager.data.selected_skin))
+	selection.inventory_requested.connect(func(): _open_station("inventory"))
+	selection.loadout_changed.connect(func(cid: String, sid: String):
+		SaveManager.data.selected_character = cid
+		SaveManager.data.selected_skin = sid
+		SaveManager.save_current()
+		NetworkManager.update_local_profile()
+		_refresh_local_avatar()
+	)
 
 func _fill_inventory_ui() -> void:
 	var hero_id := str(SaveManager.data.get("selected_character", CharacterData.DEFAULT_HERO))
@@ -1315,11 +1207,13 @@ func _fill_inventory_ui() -> void:
 	gear_column.custom_minimum_size.x = 390
 	gear_column.add_theme_constant_override("separation", 8)
 	columns.add_child(gear_column)
-	var gear_heading := Label.new()
-	gear_heading.text = "AUSGERÜSTET"
-	gear_heading.add_theme_font_size_override("font_size", 13)
-	gear_heading.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	gear_column.add_child(gear_heading)
+	var current := WeaponData.primary(hero_id, SaveManager.get_equipped_items(hero_id))
+	var change := GothicTheme.make_gothic_button(str(WeaponData.get_all_weapons()[current].name) + "  ·  Waffe wechseln", true, 36)
+	change.pressed.connect(func():
+		_forge_selected_weapon = current
+		_open_station("forge")
+	)
+	gear_column.add_child(change)
 	var inventory := SaveManager.get_hero_inventory(hero_id)
 	var equipped: Dictionary = inventory.equipped
 	for slot in EquipmentData.SLOT_NAMES.keys():
