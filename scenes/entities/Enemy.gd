@@ -273,7 +273,7 @@ func step_enemy(delta: float, player_pos: Vector2, player_ref: Player) -> void:
 				_special_cd = maxf(1.3, 3.2 - float(boss_phase) * 0.6)
 				_atk_anim_timer = _atk_anim_dur
 				# Ground AoE Warning Zone on player!
-				_main.spawn_boss_aoe_warning(player_pos, 95.0 + float(boss_phase) * 18.0, touch_damage * 1.25)
+				_main.spawn_boss_aoe_warning(player_pos, 95.0 + float(boss_phase) * 18.0, touch_damage * 1.25, enemy_type == "miniboss")
 				# Phase 2+ radial dark bolts!
 				if boss_phase >= 2 or enemy_type == "miniboss":
 					var bolts := 6 + boss_phase * 3

@@ -59,7 +59,7 @@ static class Program
                 Shortcut(Environment.SpecialFolder.DesktopDirectory, result.launcher);
                 Shortcut(Environment.SpecialFolder.Programs, result.launcher);
                 launcher=result.launcher;
-                status.Text="Bloodveil " + Version + " ist installiert.\n\nBlütenfurt und Lavendeltal findest du unter Welten.";
+                status.Text="Bloodveil " + Version + " ist installiert.\n\nÖffne den Launcher, um das Spiel zu starten.";
                 button.Text="Launcher öffnen";
             }
             catch(Exception e) {

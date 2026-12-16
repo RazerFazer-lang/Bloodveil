@@ -18,8 +18,9 @@ var _ready_runes: Array[MeshInstance3D] = []
 # Camera rig
 var _cam_target := Vector3.ZERO
 var _cam_yaw := 0.0
-var _cam_pitch := deg_to_rad(52.0)
-var _cam_dist := 15.0
+var _cam_pitch := deg_to_rad(10.0)
+var _cam_dist := 7.4
+var _arrival := true
 var _cam_dragging := false
 
 # Hero animation (parts of the exported hero model)
@@ -39,7 +40,7 @@ var _dummy_lbl: Label3D
 var _active_modal: PanelContainer
 var _modal_content: VBoxContainer
 var _modal_title: Label
-var _gold_lbl: Button
+var _court := preload("res://scenes/hub/CourtHud.gd").new()
 var _lobby_lbl: Label
 var _prompt_lbl: Label
 var _portal_selected_biome: String = "verdant_forest"
@@ -63,7 +64,7 @@ const HeroSelection := preload("res://scenes/heroes3d/HeroSelection.gd")
 const DASH_SPEED := 13.0
 const CAM_MIN_DIST := 7.0
 const CAM_MAX_DIST := 34.0
-const HELP_TEXT := "WASD bewegen  ·  Leertaste ausweichen  ·  E interagieren  ·  Rechte Maustaste / R F drehen  ·  Mausrad zoomen  ·  1–4 Emotes"
+
 
 const EMOTES := {
 	1: "⚔ Bereit!",
@@ -89,14 +90,18 @@ func _ready() -> void:
 	_refresh_wallet_button()
 	GameEvents.character_unlocked.connect(func(character_id: String):
 		var unlocked_name := str(CharacterData.get_char(character_id).get("name", character_id))
-		_prompt_lbl.text = "NEUER JÄGER FREIGESCHALTET  ·  %s  ·  Besuche die Heldenkrypta" % unlocked_name.to_upper()
+		_show_toast("Neuer Jäger freigeschaltet  ·  %s" % unlocked_name)
 	)
 	_on_lobby_updated()
+
+var _weather := preload("res://scenes/game3d/WorldWeather.gd").new()
 
 func _build_village() -> void:
 	_world = HubWorld3D.new()
 	add_child(_world)
 	_world.build()
+	_world.add_child(_weather)
+	_weather.setup("grauwacht",100.0)
 	_stations = _world.stations
 	_world.day_phase_changed.connect(func(phase: String):
 		if is_instance_valid(_prompt_lbl) and phase == "Nacht":
@@ -132,7 +137,7 @@ func _show_toast(text: String) -> void:
 	var toast := Label.new()
 	toast.text = text
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast.position = Vector2(-360, 70)
+	toast.position = Vector2(-360, 88)
 	toast.custom_minimum_size = Vector2(720, 30)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.add_theme_font_size_override("font_size", 16)
@@ -177,20 +182,22 @@ func _spawn_local_hunter() -> void:
 	_refresh_local_avatar()
 
 	var lantern := OmniLight3D.new()
-	lantern.position = Vector3(0, 2.2, 0)
-	lantern.light_color = Color(1.0, 0.78, 0.6)
-	lantern.light_energy = 0.6
+	lantern.position = Vector3(-.75, 2.3, 1.45)
+	lantern.light_color = Color(1.0, 0.84, 0.69)
+	lantern.light_energy = 2.65
 	lantern.omni_range = 5.0
 	_local_body.add_child(lantern)
 
-	var lbl := Label3D.new()
-	lbl.text = str(SaveManager.data.player_name)
-	lbl.position = Vector3(0, 2.45, 0)
-	lbl.font_size = 28
-	lbl.pixel_size = 0.006
-	lbl.outline_size = 10
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_local_body.add_child(lbl)
+	# Keep the solo silhouette clear.
+	if NetworkManager.is_multiplayer_active:
+		var lbl := Label3D.new()
+		lbl.text = str(SaveManager.data.player_name)
+		lbl.position = Vector3(0, 2.45, 0)
+		lbl.font_size = 28
+		lbl.pixel_size = 0.006
+		lbl.outline_size = 10
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_local_body.add_child(lbl)
 
 	_camera = Camera3D.new()
 	_camera.fov = 50.0
@@ -236,7 +243,11 @@ func _animate_hero(delta: float) -> void:
 # --------------------------------------------------------------- camera ----
 
 func _update_camera(delta: float) -> void:
-	_cam_target = _cam_target.lerp(_local_body.position + Vector3(0, 1.2, 0), minf(1.0, delta * 7.5))
+	if _arrival and _local_body.position.distance_to(_world.spawn_point) > .3:
+		_cam_pitch = move_toward(_cam_pitch, deg_to_rad(36), delta * .56)
+		_cam_dist = move_toward(_cam_dist, 11.0, delta * 4.4)
+		_arrival = _cam_pitch < deg_to_rad(36)
+	_cam_target = _cam_target.lerp(_local_body.position + Vector3(0, 1.64, 0), minf(1.0, delta * 7.5))
 	var offset := Vector3(sin(_cam_yaw) * cos(_cam_pitch), sin(_cam_pitch), cos(_cam_yaw) * cos(_cam_pitch)) * _cam_dist
 	_camera.position = _cam_target + offset
 	_camera.look_at(_cam_target)
@@ -249,13 +260,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_cam_dragging = mb.pressed
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_arrival = false
 			_cam_dist = clampf(_cam_dist * 0.9, CAM_MIN_DIST, CAM_MAX_DIST)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_arrival = false
 			_cam_dist = clampf(_cam_dist * 1.1, CAM_MIN_DIST, CAM_MAX_DIST)
 	elif event is InputEventMouseMotion and _cam_dragging:
 		var mm := event as InputEventMouseMotion
 		_cam_yaw -= mm.relative.x * 0.008
-		_cam_pitch = clampf(_cam_pitch + mm.relative.y * 0.006, deg_to_rad(18.0), deg_to_rad(78.0))
+		_arrival = false
+		_cam_pitch = clampf(_cam_pitch + mm.relative.y * 0.006, deg_to_rad(8.0), deg_to_rad(78.0))
 
 ## Mouse position projected onto the ground plane.
 func _mouse_ground_point() -> Vector3:
@@ -270,6 +284,9 @@ func _mouse_ground_point() -> Vector3:
 # ------------------------------------------------------------- per frame ----
 
 func _process(delta: float) -> void:
+	_world.update_signs(_local_body.position)
+	_weather.village_light(_world.night_weight)
+	_weather.advance(_local_body.position,delta)
 	# Training dummy recovery
 	if _dummy_attack_cd > 0.0: _dummy_attack_cd -= delta
 	if _dummy_flash > 0.0:
@@ -335,12 +352,13 @@ func _process(delta: float) -> void:
 		if here.distance_to(Vector2(p.x, p.z)) < HubWorld3D.STATION_RANGE:
 			near = st
 			break
+	_court.hints.visible = near.is_empty()
 	if not near.is_empty():
 		_prompt_lbl.text = "E  ·  " + str(near.title)
 		if Input.is_action_just_pressed("interact"):
 			_open_station(str(near.id))
 	else:
-		_prompt_lbl.text = HELP_TEXT
+		_prompt_lbl.text = ""
 
 	if NetworkManager.is_multiplayer_active:
 		_sync_timer -= delta
@@ -353,58 +371,13 @@ func _build_hub_ui() -> void:
 	ui.layer = 10
 	add_child(ui)
 
-	var top_panel := PanelContainer.new()
-	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.theme = GothicTheme.theme
-	GothicTheme.illuminate(top_panel, GothicTheme.COL_GOLD, 11)
-	ui.add_child(top_panel)
-
-	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 14)
-	top_panel.add_child(top_bar)
-
-	var title := Label.new()
-	title.text = Localization.tr_key("hub_title")
-	title.add_theme_font_override("font", GothicTheme.FONT_DISPLAY)
-	title.add_theme_font_size_override("font_size", 15)
-	title.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	top_bar.add_child(title)
-
-	_gold_lbl = GothicTheme.make_gothic_button("", false, 36)
-	_gold_lbl.custom_minimum_size.x = 220
-	_gold_lbl.tooltip_text = "Öffnet dein Konto und deinen Fortschritt"
-	_gold_lbl.pressed.connect(func(): _open_station("wallet"))
-	top_bar.add_child(_gold_lbl)
-
-	_lobby_lbl = Label.new()
-	_lobby_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lobby_lbl.add_theme_font_size_override("font_size", 14)
-	_lobby_lbl.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
-	top_bar.add_child(_lobby_lbl)
-
-	for pair in [["portal", "Welten"], ["smithy", "Schmiede"], ["heroes", "Helden"], ["chest", "Ausrüstung"], ["trophy_hall", "Chronik"]]:
-		var sid: String = pair[0]
-		var b := GothicTheme.make_gothic_button(pair[1], sid == "portal", 34)
-		b.pressed.connect(func(): _open_station(sid))
-		top_bar.add_child(b)
-
-	var back_btn := GothicTheme.make_gothic_button("Zurück", false, 34)
-	back_btn.pressed.connect(func():
+	ui.add_child(_court)
+	_court.build(_open_station,func():
 		NetworkManager.disconnect_network()
-		SceneLoader.load_scene("res://scenes/ui/MainMenu.tscn", "BLOODVEIL", "Verlasse Grauwacht...")
+		SceneLoader.load_scene("res://scenes/ui/MainMenu.tscn","BLOODVEIL","Verlasse Grauwacht...")
 	)
-	top_bar.add_child(back_btn)
-
-	# Bottom Prompt + Emotes Bar
-	_prompt_lbl = Label.new()
-	_prompt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_lbl.position = Vector2(-420, -44)
-	_prompt_lbl.custom_minimum_size = Vector2(840, 32)
-	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.add_theme_font_size_override("font_size", 15)
-	_prompt_lbl.add_theme_color_override("font_color", GothicTheme.COL_GOLD)
-	_prompt_lbl.add_theme_constant_override("outline_size", 4)
-	ui.add_child(_prompt_lbl)
+	_lobby_lbl = _court.session
+	_prompt_lbl = _court.prompt
 
 	# Reusable Gothic Modal Panel
 	_active_modal = PanelContainer.new()
@@ -416,8 +389,7 @@ func _build_hub_ui() -> void:
 	GothicTheme.illuminate(_active_modal, GothicTheme.COL_GOLD, 22)
 	ui.add_child(_active_modal)
 	_active_modal.visibility_changed.connect(func():
-		top_panel.visible = not _active_modal.visible
-		_prompt_lbl.visible = not _active_modal.visible
+		_court.visible = not _active_modal.visible
 	)
 
 	var outer := VBoxContainer.new()
@@ -448,8 +420,9 @@ func _build_hub_ui() -> void:
 	scroll.add_child(_modal_content)
 
 func _refresh_wallet_button() -> void:
-	if is_instance_valid(_gold_lbl):
-		_gold_lbl.text = "✦ %d   ·   ◈ %d" % [int(SaveManager.data.gold), int(SaveManager.data.get("blood_shards", 0))]
+	_court.gold = int(SaveManager.data.gold)
+	_court.shards = int(SaveManager.data.get("blood_shards",0))
+	_court.wallet.queue_redraw()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _active_modal.visible:

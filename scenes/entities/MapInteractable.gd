@@ -5,6 +5,9 @@ extends Node2D
 
 var kind: String = "shrine" # "chest", "shrine", "fountain", "teleporter", "trap", "urn"
 var used: bool = false
+var reward := {}
+var tier := 1
+var final_reward := false
 var _cd: float = 0.0
 var _sprite: Sprite2D
 var _light: PointLight2D
@@ -40,8 +43,12 @@ func setup(main_ref: Node, p_kind: String, pos: Vector2, tp_target: Vector2 = Ve
 			_sprite.texture = SpriteFactory.tex_boss_chest
 			_sprite.scale = Vector2(0.62, 0.62)
 			_sprite.modulate = Color(1.25, 1.18, 1.08)
-			_light.color = Color(1.0, 0.82, 0.22)
-			_lbl.text = "★ BOSS-TRUHE ★"
+			reward = EquipmentData.roll_item(_main.player.luck,true)
+			tier = int(reward.rarity)
+			final_reward = _main._ending_run_in_progress and _main._pending_run_victory
+			_light.color = EquipmentData.get_rarity_color(tier)
+			_lbl.text = preload("res://scenes/game3d/TreasureArt.gd").NAMES[tier]
+			_lbl.add_theme_color_override("font_color",_light.color)
 		"shrine":
 			_sprite.texture = SpriteFactory.tex_blood_shrine
 			_sprite.scale = Vector2(0.75, 0.75)
@@ -87,9 +94,10 @@ func _process(delta: float) -> void:
 	match kind:
 		"chest":
 			_sprite.position.y = sin(Time.get_ticks_msec() * 0.006) * 4.0
-			if dist < 44.0:
+			if (dist < 44.0 or final_reward) and not get_tree().paused and not _main.boss_chest_ui.visible:
 				used = true
-				GameEvents.boss_chest_opened.emit(1)
+				visible = false
+				GameEvents.boss_chest_opened.emit(tier,reward)
 				queue_free()
 		"shrine":
 			_lbl.visible = dist < 130.0

@@ -420,6 +420,10 @@ func _update_weather(delta: float) -> void:
 	_weather_flash_timer = randf_range(8.0, 17.0)
 	if _weather_flash_tween and _weather_flash_tween.is_running():
 		_weather_flash_tween.kill()
+	if view3d:
+		var side := view3d.camera.global_basis.x
+		var where := ArenaView3D.to3(player.global_position) + side * (8.3 if cos(elapsed_time) > 0 else -8.3)
+		view3d.spells.spawn("Storm",where,3.8,.29,Color("bdd9ff"))
 	_weather_flash_tween = create_tween()
 	_weather_flash_tween.tween_property(_weather_flash, "modulate:a", randf_range(0.24, 0.38), 0.045)
 	_weather_flash_tween.tween_property(_weather_flash, "modulate:a", 0.0, 0.25)
@@ -579,7 +583,7 @@ func spawn_enemy_bolt(pos: Vector2, dir: Vector2, dmg: float) -> void:
 	if view3d:
 		view3d.spells.track(p)
 
-func spawn_boss_aoe_warning(pos: Vector2, radius: float, damage: float) -> void:
+func spawn_boss_aoe_warning(pos: Vector2, radius: float, damage: float, commander := false) -> void:
 	# Telegraphed 3D Rotating Blood-Hexagram Rune Circle -> Explodes into 3D Blood Nova after 1.05s!
 	if view3d:
 		view3d.spells.spawn("Sigil",ArenaView3D.to3(pos,.055),radius/ArenaView3D.PX,1.05)
@@ -604,7 +608,10 @@ func spawn_boss_aoe_warning(pos: Vector2, radius: float, damage: float) -> void:
 			warn.queue_free()
 		AudioSynth.play_blood_explosion()
 		GameEvents.screen_shake_requested.emit(7.0, 0.15)
-		spawn_3d_vfx("blood_explosion", pos, radius, Color(1.45, 0.85, 0.90), 0.40)
+		if view3d:
+			view3d.boss_burst(pos,radius/ArenaView3D.PX,commander)
+		else:
+			spawn_3d_vfx("blood_explosion", pos, radius, Color(1.45, 0.85, 0.90), 0.40)
 		if player and not player.is_downed and player.global_position.distance_to(pos) <= radius:
 			player.take_damage(damage)
 	)
@@ -654,6 +661,8 @@ func spawn_equipment_pickup(pos: Vector2, item: Dictionary) -> void:
 		return
 	var pk := _acquire_pickup_slot()
 	pk.spawn_equipment(pos, item)
+	if _ending_run_in_progress:
+		pk.pull_to_player()
 	AudioSynth.play_drop(int(item.get("rarity", 0)))
 	if view3d:
 		view3d.spells.spawn("Ascend",ArenaView3D.to3(pos,.06),.96,.84,EquipmentData.get_rarity_color(int(item.get("rarity",0))))
@@ -719,12 +728,14 @@ func _on_enemy_killed(pos: Vector2, is_elite: bool, is_boss: bool, _overkill: fl
 		SaveManager.add_blood_shards(1, "Elite-Gegner")
 	spawn_pickup(pos, "blood_crystal" if is_elite else "xp", xp_val)
 	if is_boss or (is_elite and randf() < 0.32):
-		spawn_equipment_pickup(pos + Vector2(randf_range(-18.0, 18.0), -12.0), EquipmentData.roll_item(player.luck, is_boss))
+		spawn_equipment_pickup(pos + Vector2(randf_range(-36.0, -23.0), -12.0), EquipmentData.roll_item(player.luck, is_boss))
 	elif randf() < 0.006:
 		# A normal enemy can still drop a hidden relic; its rarity is not announced.
 		spawn_equipment_pickup(pos + Vector2(randf_range(-14.0, 14.0), -10.0), EquipmentData.roll_item(player.luck, false))
 	if is_elite or is_boss:
-		_add_interactable("chest", pos + Vector2(18, 0))
+		_add_interactable("chest", pos + Vector2(25, 8))
+		if view3d:
+			view3d._scan_interactables()
 	elif randf() < 0.025:
 		spawn_pickup(pos + Vector2(14, -8), "health", 18)
 

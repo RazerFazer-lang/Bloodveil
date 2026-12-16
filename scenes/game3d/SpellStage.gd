@@ -14,10 +14,11 @@ var shots := {}
 
 func _ready() -> void:
 	material.shader = preload("res://shaders/veil_magic.gdshader")
-	var source := LIBRARY.instantiate()
-	for child: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
-		library[str(child.name)] = child.mesh
-	source.free()
+	for scene: PackedScene in [LIBRARY,preload("res://assets/models/vfx/boss_bursts.glb")]:
+		var source := scene.instantiate()
+		for child: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+			library[str(child.name)] = child.mesh
+		source.free()
 
 func _take(id: String, tint: Color) -> MeshInstance3D:
 	var mesh: MeshInstance3D
@@ -43,9 +44,13 @@ func _release(mesh: MeshInstance3D) -> void:
 
 func spawn(id: String, at: Vector3, radius: float, duration: float, tint := Color.WHITE, yaw := 0.0) -> void:
 	if running.size() >= GraphicsSettings.particle_amount(48):
-		if id != "Sigil":
+		if id != "Sigil" and not id.begins_with("Burst_"):
 			return
-		_release(running.pop_front().node)
+		for i in running.size():
+			if running[i].name != "Sigil":
+				_release(running[i].node)
+				running.remove_at(i)
+				break
 	if tint == Color.WHITE:
 		tint = Color(PALETTE.get(id,"ffffff"))
 	var mesh := _take(id,tint)
@@ -120,6 +125,10 @@ func _process(delta: float) -> void:
 			"Fire","Frost","Blood","Venom":
 				height *= 1.0-.52*t
 				turn = 0.0
+		if str(fx.name).begins_with("Burst_"):
+			extent = .68+.32*(1.-pow(1.-t,4.))
+			height = sin(t*PI)*.91
+			turn = t*.38 if fx.name in ["Burst_ayame","Burst_morvath","Burst_draculis"] else .0
 		mesh.rotation.y = fx.yaw + turn
 		mesh.scale = Vector3(extent,height,extent)*float(fx.radius)
 		mesh.set_instance_shader_parameter("life",t if fx.name != "Sigil" else 0.0)

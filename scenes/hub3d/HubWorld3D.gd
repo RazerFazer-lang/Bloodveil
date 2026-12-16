@@ -27,8 +27,10 @@ var _sky_mat: ProceduralSkyMaterial
 var _lights: Array[Dictionary] = []      # {light, energy}
 var _flames: Array[OmniLight3D] = []
 var _npcs: Array[Node3D] = []
-var _day_time := 0.32
+var _day_time := 0.258
+var night_weight := 0.0
 var _phase := ""
+var _signs: Array[Label3D] = []
 var _time := 0.0
 
 static func to_world(px: Vector2) -> Vector3:
@@ -42,19 +44,30 @@ func build() -> void:
 	var p0 := to_world(r.position)
 	var p1 := to_world(r.end)
 	bounds = AABB(p0, p1 - p0 + Vector3(0, 12, 0))
-	spawn_point = to_world(Vector2(0, 560))
+	spawn_point = Vector3(0, 0, 10.4)
 	training_dummy_pos = to_world(Vector2(-600, 860))
 	_build_environment()
 	_build_ground()
 	_build_walls()
+	add_child(preload("res://assets/models/Grauwacht.glb").instantiate())
+	for side in [-1, 1]:
+		for z in [6.4, -9.6]:
+			_add_fire(Vector3(side * 3.48, 1.44, z), .86)
+			_post(Vector3(side * 3.48, 0, z), .49)
+		for z in [4.8, -11.8, -25.5]:
+			_post(Vector3(side * 4.45, 0, z), .16)
+		for tree in [Vector2(8.6,4), Vector2(10,-12), Vector2(13,15), Vector2(16,-3), Vector2(22,-18)]:
+			_post(Vector3(side * tree.x, 0, tree.y), .36)
 	for entry in HubVillage.BUILDINGS:
 		var origin := to_world(entry.pos)
+		if entry.asset == "well":
+			origin.x = 4.8
 		place(str(entry.asset), origin)
 		if entry.has("station"):
 			var door: Array = HubVillage.ASSET_INFO[entry.asset].get("door", [0.0, -1.0])
 			var door_pos := local_to_world(origin, door[0], door[1], 0.0)
 			stations.append({"id": str(entry.station), "title": str(entry.title), "pos": door_pos})
-			_label(str(entry.title), door_pos + Vector3(0, 2.6, 0), 40, GothicTheme.COL_GOLD)
+			_label(str(entry.title).get_slice("  ·",0), door_pos + Vector3(0, 2.6, 0), 31, GothicTheme.COL_GOLD)
 		if str(entry.asset) == "portal_gate":
 			_build_portal(origin)
 		if str(entry.asset) == "campfire":
@@ -76,8 +89,28 @@ func build() -> void:
 
 # ------------------------------------------------------------ placement ----
 
+func _post(pos: Vector3, radius: float) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = radius
+	cylinder.height = 2.0
+	shape.shape = cylinder
+	body.position = pos + Vector3.UP
+	body.add_child(shape)
+	add_child(body)
+
 func place(asset: String, origin: Vector3) -> Node3D:
-	var model := HubModels.instance(asset)
+	var model: Node3D
+	if asset == "chest":
+		var vault := preload("res://scenes/game3d/TreasureArt.gd").new()
+		vault.coffer(EquipmentData.Rarity.LEGENDARY)
+		vault.scale = Vector3.ONE*.84
+		model = vault
+	elif asset == "hero_monument":
+		model = _memorial()
+	else:
+		model = HubModels.instance(asset)
 	model.position = origin
 	add_child(model)
 	var info: Dictionary = HubVillage.ASSET_INFO.get(asset, {})
@@ -106,6 +139,25 @@ func place(asset: String, origin: Vector3) -> Node3D:
 		_add_light(local_to_world(origin, l[0], l[1], l[2]), l[3], float(l[4]), float(l[5]) * 3.2)
 	return model
 
+func _memorial() -> Node3D:
+	var base := Node3D.new()
+	var statue := HeroAvatar3D.new()
+	statue.setup("blood_knight")
+	statue.snap_facing(-.78)
+	statue.position.y = 1.4
+	statue.scale = Vector3.ONE * 1.36
+	base.add_child(statue)
+	if statue.anim:
+		statue.anim.advance(0)
+		statue.anim.pause()
+	var bronze := StandardMaterial3D.new()
+	bronze.albedo_color = Color("c4945e")
+	bronze.metallic = .64
+	bronze.roughness = .39
+	for part in statue.find_children("*","MeshInstance3D",true,false):
+		part.material_override = bronze
+	return base
+
 func _add_light(pos: Vector3, color: Color, energy: float, light_range: float) -> OmniLight3D:
 	if not bool(GraphicsSettings.quality("torch_lights")):
 		return null
@@ -124,7 +176,8 @@ func _label(text: String, pos: Vector3, size: int, color: Color) -> Label3D:
 	label.text = text
 	label.position = pos
 	label.font_size = size
-	label.pixel_size = 0.011
+	label.pixel_size = 0.005
+	_signs.append(label)
 	label.modulate = color
 	label.outline_size = 10
 	label.outline_modulate = Color(0.05, 0.03, 0.02, 0.95)
@@ -160,10 +213,12 @@ func _build_environment() -> void:
 	_env.glow_hdr_threshold = 1.1
 	_env.fog_enabled = true
 	_env.fog_light_color = Color(0.62, 0.68, 0.78)
-	_env.fog_density = 0.0016
+	_env.fog_density = 0.005
+	_env.fog_sun_scatter = .34
 	_env.fog_sky_affect = 0.25
 	_env.adjustment_enabled = true
-	_env.adjustment_saturation = 1.08
+	_env.adjustment_saturation = 1.16
+	_env.adjustment_contrast = 1.14
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
@@ -430,6 +485,7 @@ func set_day_time(t: float) -> void:
 	# 0 = midnight, 0.25 = dawn, 0.5 = noon, 0.75 = dusk
 	var sun_h := sin((_day_time - 0.25) * TAU)          # -1..1
 	var night := clampf(-sun_h * 2.5 + 0.25, 0.0, 1.0)
+	night_weight = night
 	var dusk := clampf(1.0 - absf(sun_h) * 3.0, 0.0, 1.0)
 	# sun travels east to west; at night the same light becomes a cold moon
 	var elevation := maxf(absf(sun_h), 0.18) * 62.0 + 8.0
@@ -441,7 +497,7 @@ func set_day_time(t: float) -> void:
 	_sky_mat.sky_horizon_color = Color(0.68, 0.74, 0.82).lerp(Color(0.95, 0.6, 0.42), dusk).lerp(Color(0.06, 0.08, 0.16), night)
 	_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
 	_env.ambient_light_energy = lerpf(0.85, 0.35, night)
-	_env.fog_light_color = _sky_mat.sky_horizon_color
+	_env.fog_light_color = Color("9faccc").lerp(Color("ffb77a"), dusk * .72).lerp(Color("354577"),night)
 	for entry in _lights:
 		var light: OmniLight3D = entry.light
 		if is_instance_valid(light):
@@ -450,6 +506,20 @@ func set_day_time(t: float) -> void:
 	if phase != _phase:
 		_phase = phase
 		day_phase_changed.emit(phase)
+
+func update_signs(hero: Vector3) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	for sign in _signs:
+		var distance := Vector2(sign.position.x - hero.x, sign.position.z - hero.z).length()
+		if distance >= 8.5 or camera.is_position_behind(sign.global_position):
+			sign.visible = false
+			continue
+		var screen_x := camera.unproject_position(sign.global_position).x / get_viewport().get_visible_rect().size.x
+		sign.visible = screen_x > .15 and screen_x < .85
+		if sign.visible:
+			sign.modulate.a = 1.0 - smoothstep(5.5, 8.5, distance)
 
 func get_day_phase() -> String:
 	return _phase

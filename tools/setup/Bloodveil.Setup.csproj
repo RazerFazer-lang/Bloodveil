@@ -10,7 +10,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>0.4.4</Version>
+    <Version>0.4.5</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../launcher/GameInstallService.cs;../../launcher/GitHubReleaseClient.cs;../../launcher/LauncherSettings.cs" />

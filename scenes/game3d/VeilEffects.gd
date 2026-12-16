@@ -3,7 +3,7 @@ extends Node2D
 ## and loot magnets can never leave a beacon behind.
 var view: Node3D
 var events: Array[Dictionary] = []
-var drops := {}
+
 var glow := GradientTexture2D.new()
 var clock := 0.0
 const COLORS := {
@@ -30,15 +30,11 @@ func burst(pos: Vector2, kind: String, tint := Color.WHITE) -> void:
 	events.append({"at":pos,"kind":kind,"color":Color(COLORS[kind]) if COLORS.has(kind) else tint,"life":duration,"age":0.0})
 
 func loot(pk: Pickup) -> void:
-	drops.erase(pk)
+	view.treasure.track(pk)
 	if pk.kind == "equipment":
-		var rarity := int(pk.item_data.get("rarity", 0))
-		var col := EquipmentData.get_rarity_color(rarity)
-		drops[pk] = {"start":clock,"color":col,"rank":rarity}
-		burst(pk.global_position, "drop", col)
+		burst(pk.global_position,"drop",EquipmentData.get_rarity_color(int(pk.item_data.rarity)))
 	else:
-		var col := Color("78ddff") if pk.kind == "xp" else Color("ff4563")
-		burst(pk.global_position, "xp", col)
+		burst(pk.global_position,"xp",Color("78ddff") if pk.kind == "xp" else Color("ff4563"))
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -46,9 +42,7 @@ func _process(delta: float) -> void:
 		events[i].age += delta
 		if events[i].age >= events[i].life:
 			events.remove_at(i)
-	for pk in drops.keys():
-		if not is_instance_valid(pk) or not pk.active or pk.kind != "equipment":
-			drops.erase(pk)
+
 	queue_redraw()
 
 func halo(p: Vector2, r: float, col: Color) -> void:
@@ -65,33 +59,7 @@ func star(p: Vector2, r: float, col: Color) -> void:
 
 func _draw() -> void:
 	var bounds := get_viewport_rect().grow(220)
-	for pk in drops:
-		if not pk.active:
-			continue
-		var point: Vector2 = view.project_px(pk.global_position,0.1)
-		if not bounds.has_point(point):
-			continue
-		var data: Dictionary = drops[pk]
-		var t: float = clock-data.start
-		var col: Color = data.color
-		var rank: int = data.rank
-		var top := point - Vector2(0,(58+rank*15)*clampf(t*6,0.04,1.0))
-		halo(point,35+rank*4,Color(col,0.68))
-		for width in [22,10,3]:
-			var w := float(width)
-			draw_polygon(PackedVector2Array([point-Vector2(w,0),point+Vector2(w,0),top+Vector2(w*.33,0),top-Vector2(w*.33,0)]),
-				PackedColorArray([Color(col,1.5/w),Color(col,1.5/w),Color(col,0),Color(col,0)]))
-		var gem := top + Vector2(0,4*sin(4*t))
-		halo(gem,24,Color(col,0.6))
-		draw_polyline(PackedVector2Array([gem+Vector2.UP*10,gem+Vector2.RIGHT*7,gem+Vector2.DOWN*10,gem+Vector2.LEFT*7,gem+Vector2.UP*10]),col,1.6,true)
-		star(gem,5,Color.WHITE)
-		if rank >= EquipmentData.Rarity.EPIC:
-			draw_arc(gem,15,clock,clock+PI*.76,20,col,1.3,true)
-			draw_arc(gem,15,clock+PI,clock+PI*1.76,20,col,1.3,true)
-		for j in range(6+rank):
-			var phase := fposmod(t*0.74+j*0.618,1)
-			var p := point.lerp(top,phase)+Vector2(17*sin(phase*5+j*4),0)
-			star(p,2.7*sin(phase*PI)+0.1,Color(col,0.94))
+
 	for event in events:
 		var kind: String = event.kind
 		var loot_fx := kind in ["drop","xp"]

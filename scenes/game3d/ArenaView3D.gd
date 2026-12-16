@@ -4,7 +4,7 @@ extends Node3D
 ## Enemy, Projectile and their RPCs stay untouched); this node mirrors it:
 ##   - heroes: HeroAvatar3D per player, animated from their movement and attacks
 ##   - enemies: one MultiMesh per enemy model (shaders/enemy_3d.gdshader),
-##     so 400 enemies cost seven draw calls
+##     only the current world's boss joins the seven common batches
 ##   - everything flat (blood, pickups, slashes, explosions, warnings) keeps its
 ##     2D node: a SubViewport renders the 2D world around the player and the
 ##     ground shader lays it onto the floor
@@ -22,12 +22,23 @@ const LAYER_HIDDEN := 4
 
 const ENEMY_MODELS := {
 	"ghoul": "ghoul", "bat": "bat", "mage": "mage", "charger": "hellhound",
-	"exploder": "exploder", "knight": "knight", "miniboss": "knight", "endboss": "boss",
+	"exploder": "exploder", "knight": "knight", "miniboss": "commander",
+}
+const LORDS := {
+	"verdant_forest":"eikthyrn", "sakura_ford":"ayame", "honey_vale":"aurel",
+	"cursed_graveyard":"morvath", "blood_cathedral":"sanguis",
+	"scorched_crypt":"ignis", "castle_battlements":"draculis"
+}
+const AURAS := {
+	"ghoul":"adff49","bat":"ff2c64","hellhound":"ff6015","exploder":"b9ff19",
+	"mage":"ca66ff","knight":"ff3932","commander":"ff1940","eikthyrn":"57ff9f",
+	"ayame":"ff81cd","aurel":"ffd731","morvath":"36e7ff","sanguis":"ff2044",
+	"ignis":"ff6709","draculis":"ff2157"
 }
 ## Model scale in metres per type (the Blender models are ~1.7 m tall).
 const ENEMY_SCALE := {
 	"ghoul": 0.95, "bat": 0.62, "mage": 0.9, "charger": 0.95, "exploder": 0.95,
-	"knight": 0.95, "miniboss": 1.5, "endboss": 1.35,
+	"knight": 1.04, "miniboss": 1.36, "endboss": 1.74,
 }
 const STRIDE_RATE := 2.6        # walk phase radians per metre walked
 
@@ -50,11 +61,15 @@ var _mm_buffers: Dictionary = {}       # model name -> PackedFloat32Array
 var _enemy_prev := PackedVector2Array()
 var _enemy_phase := PackedFloat32Array()
 var _enemy_yaw := PackedFloat32Array()
+var _cast_timer := PackedFloat32Array()
+var _last_phase := PackedInt32Array()
+var _lord: String
 var _props: Dictionary = {}            # MapInteractable -> Node3D
 var _prop_scan := 0.0
 var _dmg_layer: CanvasLayer
 var _sun: DirectionalLight3D
 
+var treasure := preload("res://scenes/game3d/LootField.gd").new()
 var effects := preload("res://scenes/game3d/VeilEffects.gd").new()
 var spells := preload("res://scenes/game3d/SpellStage.gd").new()
 
@@ -72,6 +87,7 @@ func setup(p_main: Node) -> void:
 	_dmg_layer.layer = 2
 	add_child(_dmg_layer)
 	add_child(spells)
+	add_child(treasure)
 	GameEvents.player_leveled_up.connect(func(_level: int):
 		spells.spawn("Ascend",to3(main.player.global_position,.06),1.68,1.05))
 	GameEvents.equipment_looted.connect(func(item: Dictionary, _hero: String):
@@ -85,6 +101,9 @@ func setup(p_main: Node) -> void:
 	_enemy_prev.resize(n)
 	_enemy_phase.resize(n)
 	_enemy_yaw.resize(n)
+	_enemy_prev.fill(Vector2.INF)
+	_cast_timer.resize(n)
+	_last_phase.resize(n)
 
 func _exit_tree() -> void:
 	DamageNumber.projector = Callable()
@@ -208,6 +227,8 @@ func _build_ground() -> void:
 		_ground_mat.set_shader_parameter("tile_amount", 0.0)
 		_ground_mat.set_shader_parameter("base_color", Color("46835c" if ford else "708333"))
 		_ground_mat.set_shader_parameter("alt_color", Color("bad669" if ford else "ded05d"))
+	_ground_mat.set_shader_parameter("wet",biome.id == "castle_battlements")
+	_ground_mat.set_shader_parameter("canopy",forest)
 	_ground_mat.set_shader_parameter("overlay", _overlay.get_texture())
 	_ground_mat.set_shader_parameter("overlay_size_m", OVERLAY_PX / PX)
 	ground.material_override = _ground_mat
@@ -246,6 +267,10 @@ func _build_border_and_scenery() -> void:
 		var field := scene.instantiate() as Node3D
 		add_child(field)
 		for obj: MeshInstance3D in field.find_children("*","MeshInstance3D",true,false):
+			if str(obj.name).begins_with("Canopy"):
+				weather_field.bend_in_wind(obj,true)
+			if str(obj.name).begins_with("Wildflowers"):
+				weather_field.bend_in_wind(obj,false)
 			if str(obj.name).begins_with("Wildflowers") or str(obj.name).begins_with("Ford"):
 				obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				continue
@@ -281,27 +306,34 @@ func _build_border_and_scenery() -> void:
 				light.light_energy = 1.6
 				light.omni_range = 7.0
 				lamp.add_child(light)
+				weather_field.add_lantern(light)
 
 func _build_enemy_meshes() -> void:
 	var shader := load("res://shaders/enemy_3d.gdshader") as Shader
 	var half: float = float(main.arena_half_size) / PX
-	for model in ENEMY_MODELS.values():
+	_lord = LORDS.get(main.biome_def.id,"draculis")
+	for model in ENEMY_MODELS.values() + [_lord]:
 		if _multimesh.has(model):
 			continue
-		var scene := load("res://assets/models/enemies/%s.glb" % model) as PackedScene
-		var mi := scene.instantiate().find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var scene := load("res://assets/models/bestiary/%s.glb" % model) as PackedScene
+		var source := scene.instantiate()
+		var mi := source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = mi.mesh
+		source.free()
 		mm.instance_count = main.enemy_pool.size()
 		mm.visible_instance_count = 0
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
-		if model == "bat" or model == "boss":
-			mat.set_shader_parameter("wing_deg", 46.0)
+		mat.set_shader_parameter("aura",Color(AURAS[model]))
+		mat.set_shader_parameter("swells",model=="exploder")
+		mat.set_shader_parameter("power",float(SaveManager.data.settings.get("effect_opacity",1.0)))
+		if model == "draculis":
+			mat.set_shader_parameter("wing_deg", 19.0)
 		if model == "hellhound":
 			mat.set_shader_parameter("stride_deg", 40.0)
 		mmi.material_override = mat
@@ -319,33 +351,11 @@ func _build_camera() -> void:
 	_cam_target = to3(main.player.global_position, 1.0)
 	_update_camera(1.0)
 
+var weather_field := preload("res://scenes/game3d/WorldWeather.gd").new()
+
 func _build_weather() -> void:
-	var settings: Dictionary = main.biome_def.get("particle_settings", {})
-	var rain := bool(settings.get("rain", false))
-	var p := CPUParticles3D.new()
-	p.amount = GraphicsSettings.particle_amount(int(settings.get("amount", 65)) * (3 if rain else 2))
-	p.lifetime = 3.5 if rain else 6.0
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(22, 0.5, 22)
-	p.position = Vector3(0, 12, 0)
-	p.direction = Vector3(-0.2, -1, 0.1)
-	p.spread = 8.0 if rain else 30.0
-	p.gravity = Vector3(0, -9.0 if rain else -0.6, 0)
-	p.initial_velocity_min = 14.0 if rain else 0.3
-	p.initial_velocity_max = 18.0 if rain else 1.0
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.03, 0.6) if rain else Vector2(0.09, 0.09)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if rain else BaseMaterial3D.BILLBOARD_ENABLED
-	var col := Color(main.biome_def.get("ash_color", Color(0.8, 0.8, 0.8)))
-	col.a = 0.5 if rain else 0.8
-	mat.albedo_color = col
-	mesh.material = mat
-	p.mesh = mesh
-	p.local_coords = false
-	camera.add_child(p)
+	add_child(weather_field)
+	weather_field.setup(main.biome_def.id,float(main.arena_half_size)/PX)
 
 # ------------------------------------------------------------- per frame ----
 
@@ -359,6 +369,7 @@ func _process(delta: float) -> void:
 		var depth := offset.dot(camera.global_basis.z)
 		var behind := absf(offset.dot(camera.global_basis.x)) < 3.2 and depth > -0.5 and depth < 6.5
 		obj.transparency = move_toward(obj.transparency, 0.84 if behind else 0.0, delta*4)
+	weather_field.advance(to3(main.player.global_position),delta)
 	_update_overlay()
 	_update_heroes(delta)
 	_update_enemies(delta)
@@ -437,13 +448,23 @@ func _update_enemies(delta: float) -> void:
 		var prev := _enemy_prev[i]
 		if prev == Vector2.INF:
 			prev = pos2
-			_enemy_yaw[i] = randf() * TAU
+			var toward: Vector2 = main.player.global_position - pos2
+			_enemy_yaw[i] = atan2(toward.x,toward.y)
+			_enemy_phase[i] = fposmod(i*2.4,TAU)
+			_cast_timer[i] = 0.0
+			_last_phase[i] = 0
 		var step := (pos2 - prev) / PX
 		_enemy_prev[i] = pos2
 		var dist := step.length()
 		if dist > 0.0005:
 			_enemy_yaw[i] = lerp_angle(_enemy_yaw[i], atan2(step.x, step.y), minf(1.0, delta * 10.0))
-		var model: String = ENEMY_MODELS.get(e.enemy_type, "ghoul")
+		var model: String = _lord if e.enemy_type == "endboss" else ENEMY_MODELS.get(e.enemy_type,"ghoul")
+		if e.is_boss and e.boss_phase != _last_phase[i]:
+			boss_burst(pos2,2.1 + .26*e.boss_phase,e.enemy_type=="miniboss")
+			_last_phase[i] = e.boss_phase
+		if e._atk_anim_timer > _cast_timer[i]:
+			_attack_trail(model,pos2,_enemy_yaw[i])
+		_cast_timer[i] = e._atk_anim_timer
 		var bat := model == "bat"
 		_enemy_phase[i] = fmod(_enemy_phase[i] + (delta * 9.0 if bat else dist * STRIDE_RATE * 2.2), TAU * 64.0)
 		var phase := _enemy_phase[i]
@@ -459,7 +480,7 @@ func _update_enemies(delta: float) -> void:
 		var origin := to3(pos2, height)
 		var look := 0.0
 		if e.enemy_type == "endboss":
-			look = 4.0
+			look = 3.0 + e.boss_phase
 		elif e.enemy_type == "miniboss":
 			look = 3.0
 		elif e.frost_timer > 0.0:
@@ -484,11 +505,32 @@ func _update_enemies(delta: float) -> void:
 			mm.buffer = full
 		mm.visible_instance_count = count
 
+func _attack_trail(model: String, pos: Vector2, yaw: float) -> void:
+	var tint := Color(AURAS[model])
+	var at := to3(pos,.68)
+	match model:
+		"ghoul","knight":
+			spells.spawn("Crescent",at,1.04,.21,tint,yaw-PI/2)
+		"bat":
+			spells.spawn("Impact",at+Vector3.UP*.54,.64,.19,tint)
+		"mage":
+			spells.spawn("Benediction",at,1.06,.36,tint)
+		"hellhound":
+			spells.spawn("Comet",at,1.85,.29,tint,yaw-PI/2)
+		"exploder":
+			spells.spawn("Venom",to3(pos,.09),.78,.41,tint)
+		_:
+			spells.spawn("Ascend",at,1.41,.4,tint)
+
+func boss_burst(pos: Vector2, radius: float, commander: bool) -> void:
+	var model := "commander" if commander else _lord
+	spells.spawn("Burst_"+model,to3(pos,.08),radius,.68,Color(AURAS[model]))
+
 # --------------------------------------------------- interactables (3D) ----
 
 const PROP_MODELS := {
 	"shrine": ["hero_monument", 0.55], "fountain": ["well", 0.75], "teleporter": ["portal_gate", 0.42],
-	"urn": ["prop_barrels", 0.6], "chest": ["chest", 1.1],
+	"urn": ["prop_barrels", 0.6], "chest": ["", 1.1],
 }
 
 func _scan_interactables() -> void:
@@ -503,9 +545,16 @@ func _scan_interactables() -> void:
 			var root := Node3D.new()
 			root.position = to3(it.global_position)
 			add_child(root)
-			var model := HubModels.instance(str(entry[0]))
-			model.scale = Vector3.ONE * float(entry[1])
-			root.add_child(model)
+			if it.kind == "chest":
+				var chest := preload("res://scenes/game3d/TreasureArt.gd").new()
+				root.add_child(chest)
+				chest.coffer(it.tier)
+				chest.beacon(.9+.42*it.tier,2.7,.04)
+				chest.scale = Vector3.ONE*(.93+.055*it.tier)
+			else:
+				var model := HubModels.instance(str(entry[0]))
+				model.scale = Vector3.ONE * float(entry[1])
+				root.add_child(model)
 			var light := OmniLight3D.new()
 			light.position = Vector3(0, 1.6, 0)
 			light.light_color = it._light.color if it._light else Color.WHITE
@@ -533,7 +582,7 @@ func _update_props(_delta: float) -> void:
 			continue
 		if root == null:
 			continue
-		root.visible = it.visible
+		root.visible = not it.used if it.kind == "chest" else it.visible
 		var label := root.get_node("Prompt") as Label3D
 		var lbl: Label = it._lbl
 		label.visible = lbl != null and lbl.visible and lbl.text != ""

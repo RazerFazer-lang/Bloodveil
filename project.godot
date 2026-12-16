@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Bloodveil"
-config/version="0.4.4"
+config/version="0.4.5"
 config/description="Dark Fantasy 2D Survivor-Like with 4-Player LAN Co-op, Blood Damage, Combos, Evolutions, Hub Cathedral & 60+ Achievements"
 run/main_scene="res://scenes/ui/BootSplash.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")

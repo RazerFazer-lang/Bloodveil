@@ -16,6 +16,7 @@ Diese Datei ist als Einstieg für einen neuen Chat gedacht. Aufgaben lassen sich
 - [ ] Launcher-Lootfenster mit einem echten Save testen; kleine und lange Beutel sowie Seltenheitsfarben visuell prüfen.
 - [ ] Weltauswahl im Spiel und Launcher visuell aufeinander abstimmen; Weltenvorschau, Wetter, Boss und empfohlene Stufe müssen aus `BiomeData.gd` stammen.
 - [ ] Einen kompletten Run mit jeder Rolle durchspielen: Startausrüstung, aktive und passive Skills, Level-up, Drops, Truhen, automatische Beuteaufnahme und Endabrechnung prüfen.
+- [ ] Für die vier Klassen alternative Ausrüstungsmodelle an die vorhandenen Slots binden und beim Wechsel im Hub anzeigen. Aktuell erscheinen Seltenheitssteine und Reliktkugel.
 - [ ] Koop-Lootverteilung, Endtruhe und Ausrüstungswechsel in einer vollständigen Runde verifizieren.
 - [ ] Klassenfähigkeiten und Evolutionspfade auf Balance, eindeutige Tooltips und lesbare Skill-Icons prüfen.
 - [ ] Soundmix und Effekte mit konsistentem Lautheitsziel finalisieren.
@@ -45,6 +46,7 @@ Alle neuen sichtbaren 3D-Inhalte (Waffen, Relikte, Rüstungen, Bäume, Felsen, W
 - [x] Koop-Runs mit mehreren Helden, Welten, Schwierigkeitsgraden und Weltbossen.
 - [x] Heldeninventar, Ausrüstung, Seltenheitsstufen, Truhen und automatische Beuteaufnahme am Run-Ende.
 - [x] Weltbezogene Blender-Landmarken, Partikel und Wettereffekte.
+- [x] 16.12.2026 · Vier spielbare 3D-Helden mit je 16 getrennten Meshes und neun Clips in der Heldenkrypta und der Arena dargestellt. [Gruppenbild](docs/party/Bloodveil.png) und [Blender-Workflow](blender/characters/README.md).
 - [x] Aktive und passive Skills mit Icons sowie sichtbare Skill-Leiste im Run.
 - [x] Launcher zeigt Update-/Installationsstatus, Profilwerte, Patchnotes und bietet Save-Backup.
 - [x] Launcher-Ansicht für die Beute des letzten Runs.

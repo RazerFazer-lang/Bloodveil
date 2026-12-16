@@ -9,6 +9,8 @@ uniform vec3 crack_color : source_color = vec3(0.08, 0.06, 0.07);
 uniform float tile_size = 2.4;
 uniform float tile_amount = 0.6;
 uniform int garden = 0;
+uniform bool wet = false;
+uniform bool canopy = false;
 uniform sampler2D overlay : source_color, filter_linear, repeat_disable;
 uniform vec2 overlay_center = vec2(0.0);
 uniform float overlay_size_m = 73.0;
@@ -57,6 +59,16 @@ void fragment() {
 			col = mix(col,river,1.-smoothstep(1.54,1.82,bank+.12*grit));
 		}
 	}
+	float puddle = 0.;
+	if (wet) {
+		puddle = smoothstep(.44,.62,n);
+		col *= 1.-.39*puddle;
+		col += vec3(.022,.032,.06)*puddle*noise(p*6.+TIME*.9);
+	}
+	if (canopy) {
+		float sun = noise(p*.55+vec2(.17,.08)*TIME)+.4*noise(p*2.1+sin(TIME)*.16);
+		col *= mix(.70,1.28,smoothstep(.46,1.04,sun));
+	}
 	vec2 uv = (p - overlay_center) / overlay_size_m + 0.5;
 	vec4 o = vec4(0.0);
 	if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
@@ -64,6 +76,6 @@ void fragment() {
 	}
 	ALBEDO = mix(col, o.rgb, clamp(o.a, 0.0, 1.0));
 	EMISSION = o.rgb * o.a * overlay_glow;
-	ROUGHNESS = mix(0.92, 0.55, o.a);
+	ROUGHNESS = mix(0.92-.74*puddle, 0.55, o.a);
 	NORMAL_MAP = vec3(0.5 + (noise(p * 6.0) - 0.5) * 0.25, 0.5 + (noise(p * 6.0 + 7.0) - 0.5) * 0.25, 1.0);
 }

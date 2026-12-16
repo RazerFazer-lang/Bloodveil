@@ -15,7 +15,7 @@ try {
     Set-Content build/release/Checksums.cs "static class Checksums { public const string Game = `"$a`", Launcher = `"$b`"; }"
     dotnet publish tools/setup/Bloodveil.Setup.csproj -c Release -o build/release/setup
     if ($LASTEXITCODE) { throw 'Setup build failed' }
-    $file = 'build/release/Bloodveil-Setup-0.4.4.exe'
+    $file = 'build/release/Bloodveil-Setup-0.4.5.exe'
     Copy-Item build/release/setup/Bloodveil.Setup.exe $file -Force
     Get-FileHash $file,$game,'build/release/BloodveilLauncher-win-x64.zip' | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content build/release/SHA256SUMS.txt
 } finally {

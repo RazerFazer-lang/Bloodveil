@@ -32,33 +32,36 @@ jobs:
       - name: Export Windows game
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path build, artifacts | Out-Null
+          New-Item -ItemType Directory -Force -Path build/release | Out-Null
           $godot = Get-ChildItem (Join-Path $env:USERPROFILE 'godot') -Filter '*_console.exe' -File -Recurse | Select-Object -First 1
           if (-not $godot) { throw 'Godot console executable was not installed.' }
-          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/Bloodveil.exe
+          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/release/Bloodveil.exe
           if ($LASTEXITCODE -ne 0) { throw "Godot export failed with exit code $LASTEXITCODE." }
-          if (-not (Test-Path -LiteralPath 'build/Bloodveil.exe')) { throw 'Godot reported success but did not create build/Bloodveil.exe.' }
-          Compress-Archive -Path build/Bloodveil.exe -DestinationPath artifacts/Bloodveil-Windows-x64.zip -CompressionLevel Optimal
+          if (-not (Test-Path -LiteralPath 'build/release/Bloodveil.exe')) { throw 'Godot reported success but did not create build/release/Bloodveil.exe.' }
 
       - name: Install .NET 9
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
-      - name: Publish self-contained launcher
+      - name: Package and verify the Windows update and installer
         shell: pwsh
         run: |
+          dotnet run --project launcher/tests/UpdateCheck/UpdateCheck.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Launcher update test failed' }
+          ./tools/setup/package.ps1
           $version = $env:GITHUB_REF_NAME -replace '^[vV]', ''
-          dotnet publish launcher/Bloodveil.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$version -o launcher/publish
-          New-Item -ItemType Directory -Force -Path artifacts/launcher | Out-Null
-          Copy-Item launcher/publish/Bloodveil.Launcher.exe artifacts/launcher/Bloodveil.Launcher.exe
-          Copy-Item launcher/install.ps1 artifacts/launcher/Install-BloodveilLauncher.ps1
-          Compress-Archive -Path artifacts/launcher/* -DestinationPath artifacts/BloodveilLauncher-win-x64.zip -CompressionLevel Optimal
+          $file = "build/release/Bloodveil-Setup-$version.exe"
+          $check = Start-Process -FilePath $file -ArgumentList '--verify-setup' -Wait -WindowStyle Hidden -PassThru
+          if ($check.ExitCode) { throw 'Installer verification failed' }
 
-      - name: Publish GitHub release and update assets
+      - name: Stage verified assets for publication
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          draft: true
+          fail_on_unmatched_files: true
           files: |
-            artifacts/Bloodveil-Windows-x64.zip
-            artifacts/BloodveilLauncher-win-x64.zip
+            build/release/Bloodveil-Windows-x64.zip
+            build/release/BloodveilLauncher-win-x64.zip
+            build/release/Bloodveil-Setup-*.exe
+            build/release/SHA256SUMS.txt

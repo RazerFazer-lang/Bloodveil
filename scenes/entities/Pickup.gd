@@ -8,6 +8,7 @@ var value: int = 5
 var magnetized: bool = false
 var _speed: float = 0.0
 var _bob: float = 0.0
+var _landing := 0.0
 var _sprite: Sprite2D
 var _aura: Sprite2D
 var item_data: Dictionary = {}
@@ -31,6 +32,7 @@ func spawn(pos: Vector2, p_kind: String, val: int) -> void:
 	item_data = {}
 	magnetized = false
 	_speed = 180.0
+	_landing = .64 if kind == "equipment" else 0.0
 	_bob = randf() * TAU
 	_aura.visible = kind == "equipment"
 	match kind:
@@ -59,7 +61,6 @@ func spawn(pos: Vector2, p_kind: String, val: int) -> void:
 	visible = true
 
 func spawn_equipment(pos: Vector2, item: Dictionary) -> void:
-	item_data = item.duplicate(true)
 	spawn(pos, "equipment", 0)
 	item_data = item.duplicate(true)
 	var rarity_color := EquipmentData.get_rarity_color(int(item_data.get("rarity", EquipmentData.Rarity.COMMON)))
@@ -77,6 +78,7 @@ func deactivate() -> void:
 func pull_to_player() -> void:
 	if kind == "equipment":
 		magnetized = true
+		_landing = 0.0
 		_speed = 2800.0
 
 func step_pickup(delta: float, player: Player) -> void:
@@ -91,13 +93,14 @@ func step_pickup(delta: float, player: Player) -> void:
 	var to_p := player.global_position - global_position
 	var dist_sq := to_p.length_squared()
 
-	if not magnetized and dist_sq <= player.pickup_radius * player.pickup_radius:
+	_landing = maxf(0.0,_landing-delta)
+	if not magnetized and _landing <= 0.0 and dist_sq <= player.pickup_radius * player.pickup_radius:
 		magnetized = true
 
 	if magnetized:
 		_speed = minf(2800.0 if kind == "equipment" and _speed >= 2000.0 else 680.0, _speed + 950.0 * delta)
-		global_position += to_p.normalized() * _speed * delta
-		if dist_sq < 22.0 * 22.0:
+		global_position = global_position.move_toward(player.global_position,_speed*delta)
+		if global_position.distance_squared_to(player.global_position) < 22.0 * 22.0:
 			if kind == "equipment":
 				SaveManager.add_equipment(item_data, player.char_id)
 			elif kind == "health":

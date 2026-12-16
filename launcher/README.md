@@ -17,7 +17,7 @@ The launcher is preconfigured for the public `RazerFazer-lang/Bloodveil` release
 - `Bloodveil-Windows-x64.zip`, containing `Bloodveil.exe`.
 - `BloodveilLauncher-win-x64.zip`, containing `Bloodveil.Launcher.exe` and `Install-BloodveilLauncher.ps1`.
 
-The checked-in workflow at `.github/workflows/release.yml` builds both archives and publishes them when a `v*` tag is pushed. For example: `git tag v0.4.0` followed by `git push origin v0.4.0`.
+A v* tag push runs .github/workflows/release.yml. It builds both archives, the offline installer and SHA256SUMS.txt, verifies the installer with a locked previous install, then creates a draft. Publish the draft with release notes after checking all four assets.
 
 The update feed uses GitHub's public latest-release endpoint. The launcher expects the repository's releases and assets to be publicly downloadable, and refuses an archive when GitHub does not provide its SHA-256 digest.
 
